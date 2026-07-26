@@ -42,6 +42,7 @@ import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.launch
 import se.jabba.boet.R
 import se.jabba.boet.ai.VoiceItem
+import se.jabba.boet.ai.quantityBadge
 import se.jabba.boet.ui.theme.*
 
 private enum class Phase { Listening, Processing, Review }
@@ -261,9 +262,8 @@ private fun BoxScope.ReviewView(
                         )
                         Spacer(Modifier.width(12.dp))
                         Text(item.name, style = BoetType.title, color = WarmWhite, modifier = Modifier.weight(1f))
-                        val qty = item.quantity?.trim()
-                        if (!qty.isNullOrBlank()) {
-                            val label = if (qty.toIntOrNull() != null) "×$qty" else qty
+                        val label = quantityBadge(item.quantity)
+                        if (label != null) {
                             Surface(color = Moss, shape = RoundedCornerShape(8.dp)) {
                                 Text(label, style = BoetType.body, color = WarmWhite,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))

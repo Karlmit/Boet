@@ -16,11 +16,13 @@ function formatNumber(value) {
   return Number.isInteger(value) ? String(value) : String(value).replace('.', ',');
 }
 
-// Build the stored quantity string. Counts: >1 -> "N", else null (no badge).
-// Measures: always "<number> <unit>".
+// Build the stored quantity string. Counts: >1 -> "N st" (self-describing for
+// non-app clients like the kitchen display; the app itself still renders its
+// own "×N" badge for a bare-count string, see QuantityBadge/badge() in the
+// Android app), else null (no badge). Measures: always "<number> <unit>".
 function composeQuantity(value, unit) {
   const u = UNITS.includes(unit) ? unit : null;
-  if (!u) return value > 1 ? formatNumber(value) : null;
+  if (!u) return value > 1 ? `${formatNumber(value)} st` : null;
   return `${formatNumber(value)} ${u}`;
 }
 
@@ -31,6 +33,8 @@ function parseQuantity(s) {
   if (!m) return { value: 1, unit: null };
   const value = parseFloat(m[1].replace(',', '.'));
   const rawUnit = (m[2] || '').toLowerCase();
+  // "st" is deliberately not in UNITS: it's the bare-count marker, not a real
+  // measure, so it parses back to unit:null just like a plain "N" always has.
   return { value: Number.isFinite(value) ? value : 1, unit: UNITS.includes(rawUnit) ? rawUnit : null };
 }
 

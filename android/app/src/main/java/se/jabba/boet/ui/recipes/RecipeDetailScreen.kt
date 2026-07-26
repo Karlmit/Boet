@@ -579,13 +579,13 @@ internal fun chipLabel(ing: RecipeIngredient, factor: Double): String {
 
 // The quantity string handed to the shopping list when adding an ingredient,
 // amount scaled. Measures keep their unit ("3,5 dl"); a bare count > 1 becomes
-// "N"; otherwise null (no badge), so add-to-list mirrors normal Boet quantities.
+// "N st"; otherwise null (no badge), so add-to-list mirrors normal Boet quantities.
 internal fun addQty(ing: RecipeIngredient, factor: Double): String? {
     val q = ing.quantity ?: return null
     val scaled = q * factor
     return when {
         !ing.unit.isNullOrBlank() -> "${fmtNum(scaled)} ${ing.unit}"
-        scaled > 1 -> fmtNum(scaled)
+        scaled > 1 -> "${fmtNum(scaled)} st"
         else -> null
     }
 }

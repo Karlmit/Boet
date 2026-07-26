@@ -1,8 +1,11 @@
 # Boet Display API
 
-Endpoints built for an external kitchen display (e.g. an **ESP32-S3 + E-ink**,
-or a kitchen tablet) that just needs plain JSON to render — not the full app
-sync/offline protocol. Same server as the rest of Boet, default base URL:
+Endpoints built for an external kitchen display (e.g. an **ESP32-S3 + E-ink**)
+that just needs plain JSON to render — not the full app sync/offline protocol.
+A device with a bigger screen, like a kitchen tablet, isn't limited to these
+simplified shapes — it can call the same full app endpoints the Android app
+uses (see the note under `GET /api/display/recipe` below). Same server as the
+rest of Boet, default base URL:
 
 - Local: `http://<server-lan-ip>:3020`
 - Production: `https://boet.jabba.se`
@@ -20,7 +23,7 @@ grouped by category in shelf order.
   "list": { "id": "abc123", "name": "Matkasse" },
   "categories": [
     { "name": "Mejeri", "items": [{ "name": "Mjölk", "quantity": "1 l", "note": null }] },
-    { "name": "Frukt & grönt", "items": [{ "name": "Bananer", "quantity": null, "note": null }] }
+    { "name": "Frukt & grönt", "items": [{ "name": "Bananer", "quantity": "6 st", "note": null }] }
   ],
   "itemCount": 2
 }
@@ -28,14 +31,22 @@ grouped by category in shelf order.
 
 - `list` is `null` and `categories` is `[]` if the household has no grocery list yet.
 - `quantity`/`note` are `null` when not set on the item.
+- `quantity` is a single freeform string, not split into amount/unit fields.
+  A measure always carries its unit (`"1 l"`, `"250 g"`). A bare count (no
+  unit) is written as **`"<N> st"`** (Swedish "stycken"/pieces) rather than a
+  bare number, so a plain-text renderer with no other convention for "2" isn't
+  left guessing what it's 2 of — a quantity of exactly 1 is simply omitted
+  (`null`), same as before.
 - Checked-off items are omitted entirely (nothing to buy = nothing to show).
 
 ## `GET /api/display/recipe`
 
 The recipe currently marked **"selected"** in the app (the pin icon at the top
 of a recipe's detail screen, next to the keep-screen-awake bulb — only one
-recipe can be selected at a time). Flattened to plain text; no ingredient
-IDs/refs/timers/AI-status, since an e-ink display just renders lines of text.
+recipe can be selected at a time). Returns a simplified flat shape (plain
+`ingredients`/`steps` strings, no ingredient IDs/refs/timers/AI-status) —
+a convenience for the simplest possible renderer, e.g. a line-based ESP32
+E-ink layout that has no use for structured data.
 
 ```json
 {
@@ -55,6 +66,15 @@ IDs/refs/timers/AI-status, since an e-ink display just renders lines of text.
 - `servings`/`totalTime`/`image` are `null` when the recipe doesn't have them.
 - `image` is always an absolute URL (relative upload paths are resolved against
   the request's own host), or `null`.
+- **This flattening is a convenience, not a requirement.** A device with more
+  screen real estate — a kitchen tablet, say — can get the full recipe
+  document (per-step `ingredientRefs`, `timerSeconds`, structured
+  quantity/unit/food per ingredient) by calling the normal app endpoint
+  instead: `GET /api/recipes` (same no-auth trust boundary as everything
+  else here), then find the entry with `selected: true` and read its `data`
+  object — the same shape the Android app renders inline ingredient amounts
+  and per-step timers from. No server changes needed either way; it's just a
+  choice of which existing endpoint the display client calls.
 
 ## Selecting a recipe
 
@@ -104,7 +124,7 @@ Response:
   "transcript": "Lägg till två liter mjölk, sex ägg och bananer",
   "items": [
     { "id": "...", "name": "Mjölk", "quantity": "2 l", "categoryId": "...", "...": "..." },
-    { "id": "...", "name": "Ägg", "quantity": "6", "categoryId": "...", "...": "..." },
+    { "id": "...", "name": "Ägg", "quantity": "6 st", "categoryId": "...", "...": "..." },
     { "id": "...", "name": "Bananer", "quantity": null, "categoryId": "...", "...": "..." }
   ],
   "engine": "qwen3:4b-instruct"

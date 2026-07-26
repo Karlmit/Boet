@@ -22,6 +22,8 @@ fun parseQuantity(s: String?): Amount {
         ?: return Amount(1.0, null)
     val value = m.groupValues[1].replace(',', '.').toDoubleOrNull() ?: 1.0
     val rawUnit = m.groupValues[2].lowercase().ifBlank { null }
+    // "st" is deliberately not in UNITS: it's the bare-count marker, not a real
+    // measure, so it parses back to unit=null just like a plain "N" always has.
     val unit = rawUnit?.takeIf { it in UNITS }
     return Amount(value, unit)
 }
@@ -31,12 +33,25 @@ fun formatNumber(value: Double): String =
     if (value == value.toLong().toDouble()) value.toLong().toString()
     else value.toString().replace('.', ',')
 
-// Build the stored quantity string. Counts: >1 -> "N", otherwise null (no badge).
-// Measures: always "<number> <unit>" (e.g. "10 g"), so small amounts survive.
+// Build the stored quantity string. Counts: >1 -> "N st" (self-describing for
+// non-app clients like the kitchen display; see quantityBadge() below for how
+// the app itself still renders this as a "×N" badge), otherwise null (no
+// badge). Measures: always "<number> <unit>" (e.g. "10 g"), so small amounts survive.
 fun composeQuantity(value: Double, unit: String?): String? {
     val u = unit?.takeIf { it in UNITS }
-    if (u == null) return if (value > 1.0) formatNumber(value) else null
+    if (u == null) return if (value > 1.0) "${formatNumber(value)} st" else null
     return "${formatNumber(value)} $u"
+}
+
+// Shared "×N" badge label for a bare-count quantity string ("6 st" -> "×6"),
+// used by the list, the voice session sheet, and the widget so all three
+// in-app renderings of a stored quantity agree. A measure (has a real unit)
+// or an unparseable string is shown verbatim.
+fun quantityBadge(text: String?): String? {
+    val q = text?.trim().orEmpty()
+    if (q.isEmpty()) return null
+    val a = parseQuantity(q)
+    return if (a.unit == null) "×${formatNumber(a.value)}" else q
 }
 
 // Merge two quantities when the same item is added twice (voice dedup, or adding

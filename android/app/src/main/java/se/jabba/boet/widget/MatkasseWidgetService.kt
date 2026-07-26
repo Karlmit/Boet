@@ -7,8 +7,7 @@ import android.widget.RemoteViews
 import android.widget.RemoteViewsService
 import kotlinx.coroutines.runBlocking
 import se.jabba.boet.R
-import se.jabba.boet.ai.formatNumber
-import se.jabba.boet.ai.parseQuantity
+import se.jabba.boet.ai.quantityBadge
 import se.jabba.boet.data.local.BoetDatabase
 
 // Feeds the widget's ListView. Reads the Matkasse straight from Room (unchecked
@@ -48,23 +47,15 @@ private class MatkasseRemoteViewsFactory(
                 val items = (byCat[cat.id] ?: emptyList()).sortedBy { it.position }
                 if (items.isEmpty()) continue
                 add(Row.Section(cat.name))
-                items.forEach { add(Row.Item(it.id, it.name, badge(it.quantity))) }
+                items.forEach { add(Row.Item(it.id, it.name, quantityBadge(it.quantity))) }
             }
             // Items with no (or a stale) category — same fallback bucket as the app.
             val orphan = active.filter { it.categoryId == null || categories.none { c -> c.id == it.categoryId } }
             if (orphan.isNotEmpty()) {
                 add(Row.Section("Övrigt"))
-                orphan.sortedBy { it.position }.forEach { add(Row.Item(it.id, it.name, badge(it.quantity))) }
+                orphan.sortedBy { it.position }.forEach { add(Row.Item(it.id, it.name, quantityBadge(it.quantity))) }
             }
         }
-    }
-
-    // Badge text like the in-app list: bare counts as "×N", measures verbatim.
-    private fun badge(quantity: String?): String? {
-        val q = quantity?.trim().orEmpty()
-        if (q.isEmpty()) return null
-        val a = parseQuantity(q)
-        return if (a.unit == null && a.value > 1.0) "×${formatNumber(a.value)}" else q
     }
 
     override fun getCount(): Int = rows.size

@@ -58,6 +58,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import se.jabba.boet.R
+import se.jabba.boet.ai.quantityBadge
 import se.jabba.boet.data.Repository
 import se.jabba.boet.data.local.ItemEntity
 import se.jabba.boet.data.local.ListEntity
@@ -825,7 +826,7 @@ fun BoetCheckbox(checked: Boolean, onToggle: () -> Unit, large: Boolean = false)
 // ("1 kg", "10 g") is shown verbatim.
 @Composable
 fun QuantityBadge(text: String) {
-    val label = if (text.trim().toIntOrNull() != null) "×$text" else text.trim()
+    val label = quantityBadge(text) ?: text.trim()
     Surface(color = Stone, shape = RoundedCornerShape(8.dp)) {
         Text(
             label,
