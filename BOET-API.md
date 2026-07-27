@@ -139,7 +139,13 @@ Response:
   about quantities/categories).
 - `503 {"error":"speech-to-text not configured"}` if `WHISPER_URL` isn't set
   on the server. `503 {"error":"transcription failed"}` if the sidecar is
-  unreachable or returned nothing usable. `400` if `audioBase64` is missing.
+  unreachable, returned nothing usable, **or the clip was silence/too short to
+  contain real speech** — a short or silent recording (e.g. just tapping
+  record then stop) makes Whisper hallucinate fixed-sounding text rather than
+  return nothing, so the server filters out low-confidence/no-speech segments
+  server-side (`whisper.js`) before deciding there's a transcript at all; if
+  everything gets filtered out, this is the error you get, and no items are
+  added. `400` if `audioBase64` is missing.
 - Every added item's `addedBy` is `"Köksskärmen"` ("the kitchen screen") — not
   a real household member — so the existing push-notification code (which
   skips notifying the actor) notifies **both** Kalle and Klara's phones, not

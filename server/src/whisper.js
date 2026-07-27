@@ -29,9 +29,34 @@ const EXT_BY_CONTENT_TYPE = {
 
 export const whisperEnabled = () => Boolean(WHISPER_URL);
 
+// Whisper's own reference decoder (openai-whisper's transcribe.py) uses these
+// exact thresholds to flag a decoded segment as silence or a failed/looping
+// decode rather than real speech — a short or silent kitchen-tablet clip (the
+// user just tapping record/stop) reliably hits these with faster-whisper too,
+// and without filtering it, the model hallucinates a fixed phrase from its
+// training data (observed: it deterministically returns the same fake grocery
+// list, e.g. "Citron, Grädde, Torrjäst, Pepsi, Cola", for near-silent input —
+// classic Whisper hallucination-on-silence, not a real transcription).
+const NO_SPEECH_PROB_THRESHOLD = 0.6;
+const LOGPROB_THRESHOLD = -1.0;
+const COMPRESSION_RATIO_THRESHOLD = 2.4;
+
+function isJunkSegment(seg) {
+  const noSpeechProb = seg?.no_speech_prob ?? 0;
+  const avgLogprob = seg?.avg_logprob ?? 0;
+  const compressionRatio = seg?.compression_ratio ?? 0;
+  // Silence: the model itself thinks there's likely no speech AND isn't
+  // confident in the text it emitted anyway.
+  if (noSpeechProb > NO_SPEECH_PROB_THRESHOLD && avgLogprob < LOGPROB_THRESHOLD) return true;
+  // Hallucinated/looping decode: low-confidence text that's also repetitive.
+  if (compressionRatio > COMPRESSION_RATIO_THRESHOLD && avgLogprob < LOGPROB_THRESHOLD) return true;
+  return false;
+}
+
 // Transcribe one audio clip. Returns the transcript string, or null on any
-// failure (unset URL, timeout, non-2xx, empty reply) so callers can fail the
-// request clearly rather than silently adding nothing.
+// failure (unset URL, timeout, non-2xx, empty reply, or — after filtering —
+// nothing left but silence/hallucinated segments) so callers can fail the
+// request clearly rather than silently adding fake items.
 export async function whisperTranscribe(buffer, contentType = 'audio/wav') {
   if (!WHISPER_URL) return null;
   const controller = new AbortController();
@@ -42,7 +67,10 @@ export async function whisperTranscribe(buffer, contentType = 'audio/wav') {
     form.append('file', new Blob([buffer], { type: contentType }), `clip.${ext}`);
     form.append('model', WHISPER_MODEL);
     form.append('language', WHISPER_LANGUAGE);
-    form.append('response_format', 'json');
+    // verbose_json exposes per-segment no_speech_prob/avg_logprob/
+    // compression_ratio so we can drop silence/hallucinated segments below —
+    // plain "json" only returns the raw (unfiltered) text.
+    form.append('response_format', 'verbose_json');
     const res = await fetch(`${WHISPER_URL}/v1/audio/transcriptions`, {
       method: 'POST',
       body: form,
@@ -53,7 +81,15 @@ export async function whisperTranscribe(buffer, contentType = 'audio/wav') {
       return null;
     }
     const data = await res.json();
-    const text = (data?.text || '').trim();
+    const segments = Array.isArray(data?.segments) ? data.segments : null;
+    // Fall back to the plain text field if the sidecar doesn't return
+    // segments (older/different server) — same behavior as before.
+    if (!segments) return (data?.text || '').trim() || null;
+    const text = segments
+      .filter((seg) => !isJunkSegment(seg))
+      .map((seg) => seg.text || '')
+      .join('')
+      .trim();
     return text || null;
   } catch (e) {
     console.warn(`[boet] whisper request failed: ${e?.message || e}`);
