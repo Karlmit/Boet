@@ -62,6 +62,7 @@ class VoiceCleaner(
         append("- Rätta uppenbara taligenkänningsfel till rätt varunamn (ex: \"tonjäst\" -> \"torrjäst\").\n")
         append("- Använd singular grundform med stor första bokstav (ex: \"citroner\" -> \"Citron\").\n")
         append("- Behåll beskrivande ord som anger typ/variant av varan (ex: \"fryst\", \"färsk\", \"ekologisk\", \"laktosfri\", \"hackad\") som en del av varunamnet — ta INTE bort dem. Ex: \"fryst broccoli\" -> \"Fryst broccoli\", INTE \"Broccoli\".\n")
+        append("- Taligenkänning delar ofta upp svenska sammansatta ord med ett mellanslag (ex: \"hushålls papper\", \"disk medel\", \"tvätt medel\"). Om ett ord slutar på en fog (-s, -e) och inte är ett eget substantiv, slå ihop det med nästa ord till EN vara istället för att ta bort det. Ex: \"hushålls papper\" -> \"Hushållspapper\", INTE \"Papper\".\n")
         append("- \"qty\" = antalet/mängden som siffra om det sägs (ex: \"två\" -> \"2\", \"tio\" -> \"10\"), annars \"1\".\n")
         append("- \"unit\" = enheten om en vikt/volym/förpackning sägs, en av [kg, g, hg, l, dl, paket]. Annars tom sträng \"\".\n")
         append("- Gissa aldrig standardstorlek, vikt eller volym. Om användaren inte uttryckligen säger mängd/enhet ska qty vara \"1\" och unit vara \"\".\n")
