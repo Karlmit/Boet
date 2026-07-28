@@ -121,6 +121,16 @@ export interface Member {
   name: string;
 }
 
+// A weekly meal-plan slot (see server routes/calendar.js) — weekday 0=Monday..
+// 6=Sunday, one recipe per weekday per household. Already filtered
+// server-side to still-active slots (target_date >= today), so every slot
+// present here is currently "on" the calendar.
+export interface CalendarSlot {
+  weekday: number;
+  targetDate: string;
+  recipe: { id: string; name: string; image: string | null };
+}
+
 export interface MealSummary {
   id: string;
   name: string;
@@ -149,4 +159,5 @@ export interface Bootstrap {
   favorites: Favorite[];
   recipes: Recipe[];
   recipeCategories: RecipeCategory[];
+  calendarSlots: CalendarSlot[];
 }

@@ -23,6 +23,7 @@ import androidx.navigation.compose.rememberNavController
 import se.jabba.boet.BoetApp
 import se.jabba.boet.R
 import se.jabba.boet.data.local.Settings
+import se.jabba.boet.ui.calendar.CalendarScreen
 import se.jabba.boet.ui.list.CategoryManageScreen
 import se.jabba.boet.ui.list.ListScreen
 import se.jabba.boet.ui.list.ListSettingsScreen
@@ -111,6 +112,7 @@ fun BoetNavHost(
     val onManageListsFromDrawer: () -> Unit = { nav.navigate("lists") }
     val onOpenRecipesFromDrawer: () -> Unit = { nav.navigate("recipes") { launchSingleTop = true } }
     val onOpenDiscoverFromDrawer: () -> Unit = { nav.navigate("recipe/discover") { launchSingleTop = true } }
+    val onOpenCalendarFromDrawer: () -> Unit = { nav.navigate("calendar") { launchSingleTop = true } }
     val onOpenSettingsFromDrawer: () -> Unit = { nav.navigate("settings") }
 
     val start = if (settings.identity == null) "onboarding" else "home"
@@ -151,6 +153,7 @@ fun BoetNavHost(
                         onOpenListSettings = { nav.navigate("listsettings/$listId") },
                         onOpenRecipes = onOpenRecipesFromDrawer,
                         onOpenDiscover = onOpenDiscoverFromDrawer,
+                        onOpenCalendar = onOpenCalendarFromDrawer,
                         onSelectList = { selectedListId = it },
                     )
                 }
@@ -180,6 +183,7 @@ fun BoetNavHost(
                     onSelectList = onSelectListFromDrawer,
                     onManageLists = onManageListsFromDrawer,
                     onOpenDiscover = onOpenDiscoverFromDrawer,
+                    onOpenCalendar = onOpenCalendarFromDrawer,
                     onOpenSettings = onOpenSettingsFromDrawer,
                 )
             }
@@ -194,7 +198,22 @@ fun BoetNavHost(
                     onSelectList = onSelectListFromDrawer,
                     onManageLists = onManageListsFromDrawer,
                     onOpenRecipes = onOpenRecipesFromDrawer,
+                    onOpenCalendar = onOpenCalendarFromDrawer,
                     onOpenSettings = onOpenSettingsFromDrawer,
+                )
+            }
+
+            composable("calendar") {
+                CalendarScreen(
+                    repo = repo,
+                    lists = activeLists,
+                    currentListId = selectedListId,
+                    onSelectList = onSelectListFromDrawer,
+                    onManageLists = onManageListsFromDrawer,
+                    onOpenRecipes = onOpenRecipesFromDrawer,
+                    onOpenDiscover = onOpenDiscoverFromDrawer,
+                    onOpenSettings = onOpenSettingsFromDrawer,
+                    onRecipe = { id -> nav.navigate("recipe/$id") },
                 )
             }
 

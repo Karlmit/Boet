@@ -231,13 +231,21 @@ recipes.patch('/recipes/:id', async (req, res) => {
 });
 
 // Delete a recipe. 4xx-on-missing for the same outbox-drain reason as above.
+// A calendar-scheduled recipe's recipe_calendar row cascades at the DB level
+// (schema.js), but connected clients still need their own event to clear that
+// day's slot — captured before the delete since the cascade removes the row.
 recipes.delete('/recipes/:id', async (req, res) => {
+  const { rows: calRows } = await query(
+    `SELECT weekday FROM recipe_calendar WHERE household_id=$1 AND recipe_id=$2`,
+    [HOUSEHOLD_ID, req.params.id]
+  );
   const { rows } = await query(
     `DELETE FROM recipes WHERE id=$1 AND household_id=$2 RETURNING id`,
     [req.params.id, HOUSEHOLD_ID]
   );
   if (rows.length === 0) return res.status(404).json({ error: 'not found' });
   hub.emit('delete', 'recipe', { id: req.params.id });
+  for (const r of calRows) hub.emit('delete', 'calendarSlot', { weekday: r.weekday });
   res.json({ ok: true });
 });
 

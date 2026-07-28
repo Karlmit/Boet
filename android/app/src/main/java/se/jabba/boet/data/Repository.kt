@@ -11,6 +11,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
@@ -45,6 +46,7 @@ class Repository(
     private val favoriteDao = db.favoriteDao()
     private val recipeDao = db.recipeDao()
     private val recipeCategoryDao = db.recipeCategoryDao()
+    private val calendarSlotDao = db.calendarSlotDao()
     private val learnedDao = db.learnedDao()
     private val outboxDao = db.outboxDao()
     private val flushMutex = Mutex()
@@ -105,6 +107,7 @@ class Repository(
     fun recipes() = recipeDao.recipes()
     fun recipeById(id: String) = recipeDao.recipeById(id)
     fun recipeCategories(kind: String) = recipeCategoryDao.forKind(kind)
+    fun calendarSlots() = calendarSlotDao.slots()
     fun pendingCount() = outboxDao.count()
     // Refresh trigger for the home-screen widget (collected in BoetApp): re-emits
     // whenever anything in the items table changes, local or synced.
@@ -141,6 +144,7 @@ class Repository(
             favoriteDao.upsertAll(data.favorites.map { it.toEntity() })
             recipeDao.upsertAll(data.recipes.map { it.toEntity() })
             recipeCategoryDao.upsertAll(data.recipeCategories.map { it.toEntity() })
+            calendarSlotDao.upsertAll(data.calendarSlots.map { it.toEntity() })
 
             // Refresh the on-device learned-mappings mirror (small table; replace wholesale).
             learnedDao.deleteAll()
@@ -159,6 +163,8 @@ class Repository(
             if (recipeIds.isEmpty()) recipeDao.deleteAll() else recipeDao.deleteNotIn(recipeIds)
             val recipeCatIds = data.recipeCategories.map { it.id }
             if (recipeCatIds.isEmpty()) recipeCategoryDao.deleteAll() else recipeCategoryDao.deleteNotIn(recipeCatIds)
+            val calWeekdays = data.calendarSlots.map { it.weekday }
+            if (calWeekdays.isEmpty()) calendarSlotDao.deleteAll() else calendarSlotDao.deleteNotIn(calWeekdays)
         } catch (_: Exception) { /* offline — Room already has the last snapshot */ }
     }
 
@@ -538,6 +544,32 @@ class Repository(
         enqueue("POST", "/api/recipes/$id/select", body)
     }
 
+    // Weekly meal-plan calendar -----------------------------------------------
+    // Network-only mutations — same reasoning as createRecipeCategory/
+    // resortRecipeCategories: the caller wants the authoritative result and
+    // there's no sensible offline-optimistic story for "which day is this on"
+    // since only one recipe can hold a day at a time.
+    suspend fun assignRecipeToDay(recipeId: String, weekday: Int): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            val dto = api.assignCalendar(recipeId, weekday)
+            // Clear any OTHER local weekday this recipe held (mirrors the server's
+            // move semantics) before upserting the new slot — otherwise a stale
+            // local row could linger until the next bootstrap/WS reconcile.
+            calendarSlotDao.deleteByRecipe(recipeId)
+            calendarSlotDao.upsert(dto.toEntity())
+        }.isSuccess
+    }
+
+    suspend fun unassignRecipeFromCalendar(recipeId: String) = withContext(Dispatchers.IO) {
+        calendarSlotDao.deleteByRecipe(recipeId)
+        runCatching { api.unassignRecipeCalendar(recipeId) }
+    }
+
+    suspend fun clearCalendarDay(weekday: Int) = withContext(Dispatchers.IO) {
+        calendarSlotDao.deleteByWeekday(weekday)
+        runCatching { api.clearCalendarDay(weekday) }
+    }
+
     // Start an async AI parse (server-side LLM + translation, may take anywhere
     // from seconds to over a minute depending on backend/fallback). Returns right
     // away with a placeholder recipe's id — upserted into Room immediately so the
@@ -671,12 +703,19 @@ class Repository(
                     // rename too.
                     "create", "update" -> runCatching { recipeCategoryDao.upsert(api.json.decodeFromString(RecipeCategoryDto.serializer(), ev.data.toString()).toEntity()) }
                 }
+                "calendarSlot" -> when (ev.event) {
+                    "create", "update" -> runCatching { calendarSlotDao.upsert(api.json.decodeFromString(CalendarSlotDto.serializer(), ev.data.toString()).toEntity()) }
+                    "delete" -> ev.data.int("weekday")?.let { calendarSlotDao.deleteByWeekday(it) }
+                }
             }
         }
     }
 
     private fun JsonObject.str(key: String): String? =
         runCatching { this[key]?.jsonPrimitive?.content }.getOrNull()
+
+    private fun JsonObject.int(key: String): Int? =
+        runCatching { this[key]?.jsonPrimitive?.int }.getOrNull()
 
     private fun buildJson(fields: Map<String, Any?>): String {
         val sb = StringBuilder("{")

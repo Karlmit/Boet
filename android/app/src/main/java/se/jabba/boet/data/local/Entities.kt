@@ -99,6 +99,21 @@ data class RecipeCategoryEntity(
     val name: String,
 )
 
+// Weekly meal-plan calendar: at most one row per weekday (0=Monday..6=Sunday),
+// synced from the server (bootstrap + WebSocket) — see
+// server/src/routes/calendar.js. Keyed by weekday (not a client-generated id)
+// since the server enforces "one recipe per weekday" at the DB level too.
+// recipeName/recipeImage are denormalized (mirrors CalendarRecipeRefDto) so the
+// Kalender screen can render without a join against RecipeEntity.
+@Entity(tableName = "calendar_slots")
+data class CalendarSlotEntity(
+    @PrimaryKey val weekday: Int,
+    val recipeId: String,
+    val recipeName: String,
+    val recipeImage: String? = null,
+    val targetDate: String,
+)
+
 // Household "knowledge base" of learned item→category mappings, synced down from
 // the server on bootstrap. Lets the on-device categorizer honour corrections
 // ("Mjölk → Mejeri" that Kalle set) even while offline, for both members.

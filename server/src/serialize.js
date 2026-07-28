@@ -71,6 +71,20 @@ export function recipeRow(r) {
   };
 }
 
+// A calendar slot as it travels over the wire — one weekday (0=Monday..6=
+// Sunday) mapped to the recipe assigned to it. Requires the CALENDAR_SELECT
+// query (routes/calendar.js), which joins in the recipe row and casts
+// target_date to text so it's always a plain 'YYYY-MM-DD' string regardless
+// of the pg driver's DATE-type parsing.
+export function calendarSlotRow(r) {
+  const data = r.recipe_data || {};
+  return {
+    weekday: r.weekday,
+    targetDate: r.target_date,
+    recipe: { id: r.recipe_id, name: data.name || '', image: data.image || null },
+  };
+}
+
 export function itemRow(r) {
   return {
     id: r.id,

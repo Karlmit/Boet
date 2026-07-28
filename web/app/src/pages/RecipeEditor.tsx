@@ -32,6 +32,7 @@ export default function RecipeEditor() {
   const [typeCategoryId, setTypeCategoryId] = useState<string | null>(existing?.typeCategory?.id ?? null);
   const [countryCategoryId, setCountryCategoryId] = useState<string | null>(existing?.countryCategory?.id ?? null);
   const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
   const typeOptions = recipeCategories.filter((c) => c.kind === 'type');
   const countryOptions = recipeCategories.filter((c) => c.kind === 'country');
@@ -158,6 +159,17 @@ export default function RecipeEditor() {
       }
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function remove() {
+    if (!recipeId || !confirm(`Ta bort ${doc.name || 'receptet'}?`)) return;
+    setDeleting(true);
+    try {
+      await api.delete(`/api/recipes/${recipeId}`);
+      navigate('/recipes');
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -288,6 +300,11 @@ export default function RecipeEditor() {
         <button className="btn-ghost" onClick={() => navigate(-1)}>
           Avbryt
         </button>
+        {recipeId && (
+          <button className="btn-ghost" onClick={remove} disabled={deleting} style={{ marginLeft: 'auto', color: 'var(--charcoal-muted)' }}>
+            {deleting ? 'Tar bort…' : 'Ta bort recept'}
+          </button>
+        )}
       </div>
     </div>
   );

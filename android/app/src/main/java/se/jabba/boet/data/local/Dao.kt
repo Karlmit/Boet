@@ -132,6 +132,19 @@ interface RecipeCategoryDao {
 }
 
 @Dao
+interface CalendarSlotDao {
+    @Query("SELECT * FROM calendar_slots ORDER BY weekday")
+    fun slots(): Flow<List<CalendarSlotEntity>>
+
+    @Upsert suspend fun upsert(slot: CalendarSlotEntity)
+    @Upsert suspend fun upsertAll(slots: List<CalendarSlotEntity>)
+    @Query("DELETE FROM calendar_slots WHERE weekday = :weekday") suspend fun deleteByWeekday(weekday: Int)
+    @Query("DELETE FROM calendar_slots WHERE recipeId = :recipeId") suspend fun deleteByRecipe(recipeId: String)
+    @Query("DELETE FROM calendar_slots") suspend fun deleteAll()
+    @Query("DELETE FROM calendar_slots WHERE weekday NOT IN (:weekdays)") suspend fun deleteNotIn(weekdays: List<Int>)
+}
+
+@Dao
 interface LearnedDao {
     @Query("SELECT * FROM learned_categories")
     suspend fun all(): List<LearnedCategoryEntity>

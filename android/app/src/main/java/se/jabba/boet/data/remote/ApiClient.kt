@@ -149,6 +149,24 @@ class ApiClient(private val baseUrlProvider: () -> String) {
         request<Unit>("POST", "/api/recipes/$recipeId/resort-categories", "")
     }
 
+    // Weekly meal-plan calendar ---------------------------------------------
+    fun calendar(): List<CalendarSlotDto> = request("GET", "/api/calendar", null)
+
+    // Assign a recipe to a weekday; moves it there server-side (see
+    // routes/calendar.js) and returns the resulting slot.
+    fun assignCalendar(recipeId: String, weekday: Int): CalendarSlotDto {
+        val body = json.encodeToString(CalendarAssignReq.serializer(), CalendarAssignReq(weekday))
+        return request("POST", "/api/recipes/$recipeId/calendar", body)
+    }
+
+    fun unassignRecipeCalendar(recipeId: String) {
+        request<Unit>("DELETE", "/api/recipes/$recipeId/calendar", null)
+    }
+
+    fun clearCalendarDay(weekday: Int) {
+        request<Unit>("DELETE", "/api/calendar/$weekday", null)
+    }
+
     fun autoSort(listId: String): AutoSortResponse {
         val client = http.newBuilder()
             .readTimeout(60, TimeUnit.SECONDS)
@@ -178,3 +196,6 @@ private data class ScrapeReq(val url: String)
 
 @kotlinx.serialization.Serializable
 private data class RecipeCategoryReq(val kind: String, val name: String)
+
+@kotlinx.serialization.Serializable
+private data class CalendarAssignReq(val weekday: Int)

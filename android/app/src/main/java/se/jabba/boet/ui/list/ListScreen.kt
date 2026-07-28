@@ -82,6 +82,7 @@ fun ListScreen(
     onOpenListSettings: () -> Unit,
     onOpenRecipes: () -> Unit,
     onOpenDiscover: () -> Unit,
+    onOpenCalendar: () -> Unit,
     onSelectList: (String) -> Unit,
 ) {
     val vm: ListViewModel = viewModel(
@@ -133,6 +134,7 @@ fun ListScreen(
                 onManage = { scope.launch { drawerState.close() }; onOpenLists() },
                 onRecipes = { scope.launch { drawerState.close() }; onOpenRecipes() },
                 onDiscover = { scope.launch { drawerState.close() }; onOpenDiscover() },
+                onCalendar = { scope.launch { drawerState.close() }; onOpenCalendar() },
                 onSettings = { scope.launch { drawerState.close() }; onOpenSettings() },
             )
         },
@@ -341,6 +343,7 @@ fun ListsDrawer(
     onManage: () -> Unit,
     onRecipes: () -> Unit,
     onDiscover: () -> Unit,
+    onCalendar: () -> Unit,
     onSettings: () -> Unit,
 ) {
     ModalDrawerSheet(drawerContainerColor = WarmWhite) {
@@ -388,6 +391,15 @@ fun ListsDrawer(
                 icon = { Icon(Icons.Default.Explore, contentDescription = null, tint = MossDeep) },
                 selected = false,
                 onClick = onDiscover,
+                colors = NavigationDrawerItemDefaults.colors(unselectedContainerColor = WarmWhite),
+                modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
+            )
+
+            NavigationDrawerItem(
+                label = { Text(stringResource(R.string.calendar_title), style = BoetType.body, color = MossDeep) },
+                icon = { Icon(Icons.Default.Event, contentDescription = null, tint = MossDeep) },
+                selected = false,
+                onClick = onCalendar,
                 colors = NavigationDrawerItemDefaults.colors(unselectedContainerColor = WarmWhite),
                 modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
             )

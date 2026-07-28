@@ -3,7 +3,7 @@ import { api } from '../api/client';
 import { BoetSocket, type ChangeMessage, type PresenceMember } from '../api/ws';
 import { getIdentity, getMemberId, displayName } from './identity';
 import { useAuth } from './auth';
-import type { Bootstrap, BoetList, Category, Item, Favorite, Recipe, RecipeCategory, Member } from '../api/types';
+import type { Bootstrap, BoetList, Category, Item, Favorite, Recipe, RecipeCategory, CalendarSlot, Member } from '../api/types';
 
 interface State {
   loaded: boolean;
@@ -14,6 +14,7 @@ interface State {
   favorites: Favorite[];
   recipes: Recipe[];
   recipeCategories: RecipeCategory[];
+  calendarSlots: CalendarSlot[];
   presence: PresenceMember[];
 }
 
@@ -26,6 +27,7 @@ const initialState: State = {
   favorites: [],
   recipes: [],
   recipeCategories: [],
+  calendarSlots: [],
   presence: [],
 };
 
@@ -102,6 +104,16 @@ function applyChange(state: State, msg: ChangeMessage): State {
       if (event === 'create' || event === 'update') return { ...state, recipeCategories: upsertBy(state.recipeCategories, d as RecipeCategory) };
       return state;
     }
+    case 'calendarSlot': {
+      // Keyed by weekday (0-6), not an `id` — upsertBy/removeBy don't apply.
+      if (event === 'create' || event === 'update') {
+        const slot = d as CalendarSlot;
+        const rest = state.calendarSlots.filter((s) => s.weekday !== slot.weekday);
+        return { ...state, calendarSlots: [...rest, slot] };
+      }
+      if (event === 'delete') return { ...state, calendarSlots: state.calendarSlots.filter((s) => s.weekday !== d.weekday) };
+      return state;
+    }
     default:
       return state;
   }
@@ -120,6 +132,7 @@ function reducer(state: State, action: Action): State {
         favorites: action.payload.favorites,
         recipes: action.payload.recipes,
         recipeCategories: action.payload.recipeCategories,
+        calendarSlots: action.payload.calendarSlots,
       };
     case 'recipesSnapshot':
       return { ...state, loaded: true, recipes: action.recipes, recipeCategories: action.recipeCategories };

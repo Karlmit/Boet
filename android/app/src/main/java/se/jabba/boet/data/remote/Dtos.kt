@@ -3,6 +3,7 @@ package se.jabba.boet.data.remote
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import se.jabba.boet.data.local.CalendarSlotEntity
 import se.jabba.boet.data.local.CategoryEntity
 import se.jabba.boet.data.local.FavoriteEntity
 import se.jabba.boet.data.local.ItemEntity
@@ -112,6 +113,18 @@ data class RecipeCategoryDto(
     fun toEntity() = RecipeCategoryEntity(id, kind, name)
 }
 
+// Weekly meal-plan calendar slot (see server routes/calendar.js). One recipe
+// occupies at most one weekday at a time; targetDate is the concrete next
+// calendar date the server computed for that weekday, always a plain
+// YYYY-MM-DD string.
+@Serializable
+data class CalendarRecipeRefDto(val id: String, val name: String, val image: String? = null)
+
+@Serializable
+data class CalendarSlotDto(val weekday: Int, val targetDate: String, val recipe: CalendarRecipeRefDto) {
+    fun toEntity() = CalendarSlotEntity(weekday, recipe.id, recipe.name, recipe.image, targetDate)
+}
+
 // The recipe document (the JSONB `data` blob). A Boet-flavoured, camelCase
 // simplification of the Mealie format. Ingredients carry a stable `id` so steps
 // can reference them (ingredientRefs) for inline amounts; steps may carry a
@@ -202,6 +215,7 @@ data class BootstrapDto(
     val favorites: List<FavoriteDto> = emptyList(),
     val recipes: List<RecipeDto> = emptyList(),
     val recipeCategories: List<RecipeCategoryDto> = emptyList(),
+    val calendarSlots: List<CalendarSlotDto> = emptyList(),
 )
 
 // Server-side voice cleaning (POST /api/voice/clean): the server cleans the raw

@@ -6,8 +6,8 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 
 @Database(
-    entities = [ListEntity::class, CategoryEntity::class, ItemEntity::class, FavoriteEntity::class, RecipeEntity::class, RecipeCategoryEntity::class, LearnedCategoryEntity::class, OutboxOp::class],
-    version = 7,
+    entities = [ListEntity::class, CategoryEntity::class, ItemEntity::class, FavoriteEntity::class, RecipeEntity::class, RecipeCategoryEntity::class, CalendarSlotEntity::class, LearnedCategoryEntity::class, OutboxOp::class],
+    version = 8,
     exportSchema = false,
 )
 abstract class BoetDatabase : RoomDatabase() {
@@ -17,6 +17,7 @@ abstract class BoetDatabase : RoomDatabase() {
     abstract fun favoriteDao(): FavoriteDao
     abstract fun recipeDao(): RecipeDao
     abstract fun recipeCategoryDao(): RecipeCategoryDao
+    abstract fun calendarSlotDao(): CalendarSlotDao
     abstract fun learnedDao(): LearnedDao
     abstract fun outboxDao(): OutboxDao
 

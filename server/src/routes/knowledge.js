@@ -4,14 +4,15 @@ import { HOUSEHOLD_ID } from '../seed.js';
 import { guessCategory } from '../categorize.js';
 import { parseRecipe } from '../ai.js';
 import { cleanVoice } from '../voice.js';
-import { itemRow, listRow, categoryRow, favoriteRow, recipeRow, recipeCategoryRow } from '../serialize.js';
+import { itemRow, listRow, categoryRow, favoriteRow, recipeRow, recipeCategoryRow, calendarSlotRow } from '../serialize.js';
 import { RECIPE_SELECT } from './recipes.js';
+import { CALENDAR_SELECT } from './calendar.js';
 
 export const knowledge = Router();
 
 // Bootstrap: everything the app needs on launch.
 knowledge.get('/bootstrap', async (req, res) => {
-  const [house, members, lists, categories, items, learned, favorites, recipes, recipeCats] = await Promise.all([
+  const [house, members, lists, categories, items, learned, favorites, recipes, recipeCats, calendarSlots] = await Promise.all([
     query(`SELECT * FROM households WHERE id=$1`, [HOUSEHOLD_ID]),
     query(`SELECT id, name FROM members WHERE household_id=$1 ORDER BY name`, [HOUSEHOLD_ID]),
     query(`SELECT * FROM lists WHERE household_id=$1 ORDER BY position, created_at`, [HOUSEHOLD_ID]),
@@ -21,6 +22,7 @@ knowledge.get('/bootstrap', async (req, res) => {
     query(`SELECT * FROM favorites WHERE household_id=$1 ORDER BY position, lower(name)`, [HOUSEHOLD_ID]),
     query(`${RECIPE_SELECT} WHERE r.household_id=$1 ORDER BY r.position, lower(r.data->>'name')`, [HOUSEHOLD_ID]),
     query(`SELECT * FROM recipe_categories WHERE household_id=$1 ORDER BY kind, lower(name)`, [HOUSEHOLD_ID]),
+    query(`${CALENDAR_SELECT} WHERE rc.household_id=$1 AND rc.target_date >= CURRENT_DATE ORDER BY rc.weekday`, [HOUSEHOLD_ID]),
   ]);
   res.json({
     household: house.rows[0] || null,
@@ -37,6 +39,9 @@ knowledge.get('/bootstrap', async (req, res) => {
     recipes: recipes.rows.map(recipeRow),
     // Type/country catalogue for the recipe category dropdowns + filters.
     recipeCategories: recipeCats.rows.map(recipeCategoryRow),
+    // This week's meal-plan calendar (weekday -> assigned recipe), already
+    // filtered to still-active slots (see routes/calendar.js).
+    calendarSlots: calendarSlots.rows.map(calendarSlotRow),
   });
 });
 

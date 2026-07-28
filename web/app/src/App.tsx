@@ -14,6 +14,7 @@ import RecipeEditor from './pages/RecipeEditor';
 import RecipeImportAi from './pages/RecipeImportAi';
 import RecipeImportByUrl from './pages/RecipeImportByUrl';
 import Discover from './pages/Discover';
+import CalendarPage from './pages/Calendar';
 import MealDetail from './pages/MealDetail';
 import History from './pages/History';
 import Settings from './pages/Settings';
@@ -81,6 +82,7 @@ export default function App() {
                   />
                 }
               />
+              <Route path="/calendar" element={<CalendarPage />} />
               <Route path="/recipes/discover" element={<Discover />} />
               <Route path="/recipes/discover/meal/:mealId" element={<MealDetail />} />
               <Route path="/recipes/:recipeId/edit" element={<RecipeEditor />} />

@@ -19,8 +19,10 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddShoppingCart
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Lightbulb
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Restaurant
@@ -69,9 +71,13 @@ fun RecipeDetailScreen(
     val entity by repo.recipeById(recipeId).collectAsState(initial = null)
     val typeOptions by repo.recipeCategories("type").collectAsState(initial = emptyList())
     val countryOptions by repo.recipeCategories("country").collectAsState(initial = emptyList())
+    val calendarSlots by repo.calendarSlots().collectAsState(initial = emptyList())
+    val currentSlot = calendarSlots.find { it.recipeId == recipeId }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var keepAwake by remember { mutableStateOf(false) }
+    var menuOpen by remember { mutableStateOf(false) }
+    var calendarPickerOpen by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
 
     // Ingredient checklist: off by default (checkmark boxes, to tick off what
@@ -156,17 +162,6 @@ fun RecipeDetailScreen(
                             )
                         }
                     }
-                    val categoryStatus = entity?.categoryStatus
-                    IconButton(
-                        onClick = { scope.launch { repo.resortRecipeCategories(recipeId) } },
-                        enabled = categoryStatus != "queued",
-                    ) {
-                        if (categoryStatus == "queued") {
-                            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp, color = MossDeep)
-                        } else {
-                            Icon(Icons.Default.AutoAwesome, contentDescription = stringResource(R.string.recipe_resort), tint = MossDeep)
-                        }
-                    }
                     IconButton(onClick = { keepAwake = !keepAwake }) {
                         Box(
                             modifier = if (keepAwake) Modifier.background(Sage, CircleShape) else Modifier,
@@ -182,19 +177,53 @@ fun RecipeDetailScreen(
                             )
                         }
                     }
-                    IconButton(onClick = {
-                        val url = "${Settings.WEB_BASE_URL}/recipes/$recipeId"
-                        val send = Intent(Intent.ACTION_SEND).apply {
-                            type = "text/plain"
-                            putExtra(Intent.EXTRA_SUBJECT, doc.name)
-                            putExtra(Intent.EXTRA_TEXT, if (doc.name.isBlank()) url else "${doc.name}\n$url")
+                    Box {
+                        val categoryStatus = entity?.categoryStatus
+                        IconButton(onClick = { menuOpen = true }) {
+                            Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.more), tint = MossDeep)
                         }
-                        context.startActivity(Intent.createChooser(send, null))
-                    }) {
-                        Icon(Icons.Default.Share, contentDescription = stringResource(R.string.recipe_share), tint = MossDeep)
-                    }
-                    IconButton(onClick = onEdit) {
-                        Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.recipe_edit), tint = MossDeep)
+                        DropdownMenu(
+                            expanded = menuOpen,
+                            onDismissRequest = { menuOpen = false },
+                            containerColor = WarmWhite,
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.recipe_edit), color = Charcoal) },
+                                leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null, tint = MossDeep) },
+                                onClick = { menuOpen = false; onEdit() },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.recipe_share), color = Charcoal) },
+                                leadingIcon = { Icon(Icons.Default.Share, contentDescription = null, tint = MossDeep) },
+                                onClick = {
+                                    menuOpen = false
+                                    val url = "${Settings.WEB_BASE_URL}/recipes/$recipeId"
+                                    val send = Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(Intent.EXTRA_SUBJECT, doc.name)
+                                        putExtra(Intent.EXTRA_TEXT, if (doc.name.isBlank()) url else "${doc.name}\n$url")
+                                    }
+                                    context.startActivity(Intent.createChooser(send, null))
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.recipe_add_to_calendar), color = Charcoal) },
+                                leadingIcon = { Icon(Icons.Default.Event, contentDescription = null, tint = MossDeep) },
+                                onClick = { menuOpen = false; calendarPickerOpen = true },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.recipe_resort), color = Charcoal) },
+                                leadingIcon = {
+                                    if (categoryStatus == "queued") {
+                                        CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp, color = MossDeep)
+                                    } else {
+                                        Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = MossDeep)
+                                    }
+                                },
+                                enabled = categoryStatus != "queued",
+                                onClick = { menuOpen = false; scope.launch { repo.resortRecipeCategories(recipeId) } },
+                            )
+                        }
                     }
                 },
             )
@@ -423,6 +452,89 @@ fun RecipeDetailScreen(
             }
         }
     }
+
+    if (calendarPickerOpen) {
+        CalendarDayPickerDialog(
+            currentWeekday = currentSlot?.weekday,
+            onDismiss = { calendarPickerOpen = false },
+            onConfirm = { weekday ->
+                scope.launch { repo.assignRecipeToDay(recipeId, weekday) }
+                calendarPickerOpen = false
+            },
+            onRemove = {
+                scope.launch { repo.unassignRecipeFromCalendar(recipeId) }
+                calendarPickerOpen = false
+            },
+        )
+    }
+}
+
+// Weekday label lookup shared by the recipe day picker and the Kalender screen
+// (Monday=0..Sunday=6, matching the server's convention).
+internal val weekdayStringRes = listOf(
+    R.string.calendar_weekday_0, R.string.calendar_weekday_1, R.string.calendar_weekday_2,
+    R.string.calendar_weekday_3, R.string.calendar_weekday_4, R.string.calendar_weekday_5,
+    R.string.calendar_weekday_6,
+)
+
+// Simple day picker — a row of chips (Monday..Sunday) rather than an
+// ExposedDropdownMenuBox, since that pattern isn't used anywhere else in this
+// codebase yet and a 7-item chip row is simpler for a one-off "pick a weekday".
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CalendarDayPickerDialog(
+    currentWeekday: Int?,
+    onDismiss: () -> Unit,
+    onConfirm: (Int) -> Unit,
+    onRemove: () -> Unit,
+) {
+    var selected by remember { mutableStateOf(currentWeekday ?: 0) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = WarmWhite,
+        title = { Text(stringResource(R.string.recipe_add_to_calendar), style = BoetType.title, color = Charcoal) },
+        text = {
+            Column {
+                if (currentWeekday != null) {
+                    Text(
+                        stringResource(R.string.recipe_calendar_scheduled, stringResource(weekdayStringRes[currentWeekday])),
+                        style = BoetType.body, color = CharcoalMuted,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    weekdayStringRes.forEachIndexed { idx, res ->
+                        FilterChip(
+                            selected = selected == idx,
+                            onClick = { selected = idx },
+                            label = { Text(stringResource(res)) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = Sage,
+                                selectedLabelColor = Charcoal,
+                            ),
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(selected) }) {
+                Text(stringResource(R.string.save), color = MossDeep)
+            }
+        },
+        dismissButton = {
+            Row {
+                if (currentWeekday != null) {
+                    TextButton(onClick = onRemove) {
+                        Text(stringResource(R.string.recipe_remove_from_calendar), color = MaterialTheme.colorScheme.error)
+                    }
+                }
+                TextButton(onClick = onDismiss) {
+                    Text(stringResource(R.string.cancel), color = CharcoalMuted)
+                }
+            }
+        },
+    )
 }
 
 @Composable

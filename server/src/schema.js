@@ -244,4 +244,24 @@ export async function initSchema() {
     ORDER BY lower(trim(i.name)), i.updated_at DESC
     ON CONFLICT (id) DO NOTHING
   `);
+
+  // Weekly meal-plan calendar ("Add to calendar" on a recipe): one slot per
+  // weekday per household (0=Monday..6=Sunday) — assigning a new recipe to a
+  // weekday replaces whatever was there. target_date is the concrete date that
+  // weekday resolves to at assignment time (today if today already is that
+  // weekday, otherwise the next occurrence) — every read filters
+  // `target_date >= CURRENT_DATE`, so a slot nobody reassigns simply stops
+  // appearing once its day has passed, with no cleanup job needed.
+  await query(`
+    CREATE TABLE IF NOT EXISTS recipe_calendar (
+      household_id TEXT NOT NULL REFERENCES households(id) ON DELETE CASCADE,
+      weekday      INTEGER NOT NULL CHECK (weekday BETWEEN 0 AND 6),
+      recipe_id    TEXT NOT NULL REFERENCES recipes(id) ON DELETE CASCADE,
+      target_date  DATE NOT NULL,
+      updated_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+      PRIMARY KEY (household_id, weekday)
+    );
+    CREATE INDEX IF NOT EXISTS idx_recipe_calendar_household ON recipe_calendar(household_id);
+    CREATE INDEX IF NOT EXISTS idx_recipe_calendar_recipe ON recipe_calendar(recipe_id);
+  `);
 }

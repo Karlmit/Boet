@@ -57,6 +57,7 @@ fun RecipesScreen(
     onSelectList: (String) -> Unit,
     onManageLists: () -> Unit,
     onOpenDiscover: () -> Unit,
+    onOpenCalendar: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
     val recipes by repo.recipes().collectAsState(initial = emptyList())
@@ -106,6 +107,7 @@ fun RecipesScreen(
                 onManage = { scope.launch { drawerState.close() }; onManageLists() },
                 onRecipes = { scope.launch { drawerState.close() } },
                 onDiscover = { scope.launch { drawerState.close() }; onOpenDiscover() },
+                onCalendar = { scope.launch { drawerState.close() }; onOpenCalendar() },
                 onSettings = { scope.launch { drawerState.close() }; onOpenSettings() },
             )
         },

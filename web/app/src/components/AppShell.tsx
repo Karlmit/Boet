@@ -7,6 +7,7 @@ const navItems = [
   { to: '/', label: 'Inköpslista', end: true },
   { to: '/lists', label: 'Listor' },
   { to: '/recipes', label: 'Recept' },
+  { to: '/calendar', label: 'Kalender' },
   { to: '/history', label: 'Historik' },
   { to: '/settings', label: 'Inställningar' },
 ];

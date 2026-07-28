@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import { useBoetStore } from '../state/store';
 import { useAuth } from '../state/auth';
 import { api } from '../api/client';
@@ -14,16 +14,20 @@ import {
   PushPinIcon,
   AutoAwesomeIcon,
   EditIcon,
-  DeleteIcon,
   CartIcon,
   AddCartIcon,
   PlayCircleIcon,
   LanguageIcon,
   MovieIcon,
   OpenInNewIcon,
+  MoreVertIcon,
+  ShareIcon,
+  EventIcon,
 } from '../components/icons';
 import type { RecipeIngredient } from '../api/types';
 import type { ReactNode } from 'react';
+
+const WEEKDAY_LABELS = ['Måndag', 'Tisdag', 'Onsdag', 'Torsdag', 'Fredag', 'Lördag', 'Söndag'];
 
 // Tappable source-link row, same style as the Android app's
 // YoutubeLinkRow/InstagramLinkRow/SourceLinkRow (ui/common/Common.kt):
@@ -40,10 +44,14 @@ function LinkRow({ href, icon, label }: { href: string; icon: ReactNode; label: 
 
 export default function RecipeDetail() {
   const { recipeId } = useParams<{ recipeId: string }>();
-  const { recipes, lists, recipeCategories } = useBoetStore();
+  const { recipes, lists, recipeCategories, calendarSlots } = useBoetStore();
   const { authenticated } = useAuth();
-  const navigate = useNavigate();
   const wakeLock = useWakeLock();
+
+  // Overflow menu (Edit/Share/Add to calendar/AI sort) — null when closed,
+  // 'menu' for the item list, 'calendar' for the weekday picker sub-panel.
+  const [panel, setPanel] = useState<'menu' | 'calendar' | null>(null);
+  const [shareCopied, setShareCopied] = useState(false);
 
   // Transient cooking state — reset when switching recipe, never persisted
   // (matches the Android detail screen).
@@ -111,11 +119,33 @@ export default function RecipeDetail() {
     await api.post(`/api/recipes/${activeRecipe.id}/resort-categories`);
   }
 
-  async function remove() {
-    if (!confirm(`Ta bort ${doc.name}?`)) return;
-    await api.delete(`/api/recipes/${activeRecipe.id}`);
-    navigate('/recipes');
+  async function shareRecipe() {
+    const url = `${window.location.origin}/recipes/${activeRecipe.id}`;
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: doc.name || 'Recept', url });
+      } catch {
+        // user cancelled the share sheet — not an error
+      }
+      setPanel(null);
+      return;
+    }
+    if (!navigator.clipboard) {
+      // No Web Share API and no Clipboard API (older browser, or an insecure
+      // context where both are unavailable) — fall back to a manual copy.
+      window.prompt('Kopiera länken:', url);
+      setPanel(null);
+      return;
+    }
+    await navigator.clipboard.writeText(url);
+    setShareCopied(true);
+    setTimeout(() => {
+      setShareCopied(false);
+      setPanel(null);
+    }, 1500);
   }
+
+  const scheduledSlot = calendarSlots.find((s) => s.recipe.id === activeRecipe.id);
 
   const ingredientById = new Map(doc.ingredients.map((i) => [i.id, i]));
   // AI linking sometimes attaches the same ingredient to every step it's still
@@ -226,16 +256,6 @@ export default function RecipeDetail() {
               <PushPinIcon />
             </button>
           )}
-          {authenticated && (
-            <button
-              className={`icon-toggle${activeRecipe.categoryStatus === 'queued' ? ' active' : ''}`}
-              onClick={resortCategories}
-              disabled={activeRecipe.categoryStatus === 'queued'}
-              title="Sortera om (typ/land)"
-            >
-              <AutoAwesomeIcon />
-            </button>
-          )}
           {wakeLock.supported && (
             <button
               className={`icon-toggle${wakeLock.active ? ' active' : ''}`}
@@ -247,14 +267,56 @@ export default function RecipeDetail() {
             </button>
           )}
           {authenticated && (
-            <>
-              <Link className="icon-toggle" to={`/recipes/${activeRecipe.id}/edit`} title="Redigera">
-                <EditIcon />
-              </Link>
-              <button className="icon-toggle" onClick={remove} title="Ta bort">
-                <DeleteIcon />
+            <div className="icon-menu-wrap">
+              <button
+                className="icon-toggle"
+                onClick={() => setPanel((p) => (p ? null : 'menu'))}
+                title="Mer"
+                aria-expanded={panel !== null}
+              >
+                <MoreVertIcon />
               </button>
-            </>
+              {panel && (
+                <>
+                  <button className="icon-menu-backdrop" aria-label="Stäng menyn" onClick={() => setPanel(null)} />
+                  {panel === 'menu' && (
+                    <div className="icon-menu" role="menu">
+                      <Link className="icon-menu-item" to={`/recipes/${activeRecipe.id}/edit`} role="menuitem">
+                        <EditIcon size={20} />
+                        Redigera
+                      </Link>
+                      <button className="icon-menu-item" onClick={shareRecipe} role="menuitem">
+                        <ShareIcon />
+                        {shareCopied ? 'Länk kopierad!' : 'Dela'}
+                      </button>
+                      <button className="icon-menu-item" onClick={() => setPanel('calendar')} role="menuitem">
+                        <EventIcon />
+                        Lägg till i kalender
+                      </button>
+                      <button
+                        className="icon-menu-item"
+                        onClick={() => {
+                          resortCategories();
+                          setPanel(null);
+                        }}
+                        disabled={activeRecipe.categoryStatus === 'queued'}
+                        role="menuitem"
+                      >
+                        <AutoAwesomeIcon size={20} />
+                        {activeRecipe.categoryStatus === 'queued' ? 'Sorterar…' : 'Sortera om'}
+                      </button>
+                    </div>
+                  )}
+                  {panel === 'calendar' && (
+                    <CalendarPicker
+                      recipeId={activeRecipe.id}
+                      currentWeekday={scheduledSlot?.weekday ?? null}
+                      onClose={() => setPanel(null)}
+                    />
+                  )}
+                </>
+              )}
+            </div>
           )}
         </div>
       </div>
@@ -325,6 +387,67 @@ export default function RecipeDetail() {
       <div className="recipe-columns">
         {ingredientsColumn}
         {stepsColumn}
+      </div>
+    </div>
+  );
+}
+
+// Weekday picker for "Lägg till i kalender" — a recipe occupies at most one
+// calendar day at a time (see server routes/calendar.js), so assigning a new
+// day moves it there instead of adding a second slot.
+function CalendarPicker({
+  recipeId,
+  currentWeekday,
+  onClose,
+}: {
+  recipeId: string;
+  currentWeekday: number | null;
+  onClose: () => void;
+}) {
+  const [weekday, setWeekday] = useState(currentWeekday ?? 0);
+  const [saving, setSaving] = useState(false);
+
+  async function assign() {
+    setSaving(true);
+    try {
+      await api.post(`/api/recipes/${recipeId}/calendar`, { weekday });
+      onClose();
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function unassign() {
+    setSaving(true);
+    try {
+      await api.delete(`/api/recipes/${recipeId}/calendar`);
+      onClose();
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="calendar-picker" onClick={(e) => e.stopPropagation()}>
+      {currentWeekday != null && (
+        <div className="calendar-picker-current">Schemalagd: {WEEKDAY_LABELS[currentWeekday]}</div>
+      )}
+      <select className="input" value={weekday} onChange={(e) => setWeekday(Number(e.target.value))} style={{ width: '100%', marginBottom: 10 }}>
+        {WEEKDAY_LABELS.map((label, i) => (
+          <option key={label} value={i}>
+            {label}
+          </option>
+        ))}
+      </select>
+      <div style={{ display: 'flex', gap: 8 }}>
+        <button className="btn-primary btn-small" onClick={assign} disabled={saving} style={{ flex: 1 }}>
+          Lägg till
+        </button>
+        {currentWeekday != null && (
+          <button className="btn-ghost btn-small" onClick={unassign} disabled={saving}>
+            Ta bort
+          </button>
+        )}
       </div>
     </div>
   );
