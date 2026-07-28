@@ -111,6 +111,7 @@ function buildPrompt(raw, categoryNames = []) {
     '- Behåll bara riktiga inköpsvaror (mat, dryck, hushåll). Ta bort allt annat.',
     '- Rätta uppenbara taligenkänningsfel till rätt varunamn (ex: "tonjäst" -> "torrjäst").',
     '- Använd singular grundform med stor första bokstav (ex: "citroner" -> "Citron").',
+    '- Behåll beskrivande ord som anger typ/variant av varan (ex: "fryst", "färsk", "ekologisk", "laktosfri", "hackad") som en del av varunamnet — ta INTE bort dem. Ex: "fryst broccoli" -> "Fryst broccoli", INTE "Broccoli".',
     '- "qty" = antalet/mängden som siffra om det sägs (ex: "två" -> "2", "tio" -> "10"), annars "1".',
     '- "unit" = enheten om en vikt/volym/förpackning sägs, en av [kg, g, hg, l, dl, paket]. Annars tom sträng "".',
     '- Gissa aldrig standardstorlek, vikt eller volym. Om användaren inte uttryckligen säger mängd/enhet ska qty vara "1" och unit vara "".',
