@@ -104,11 +104,14 @@ function buildPrompt(raw, categoryNames = []) {
     ? `{"name":"Fläsk","qty":"1","unit":"kg","category":"${categoryNames[0]}"}`
     : '{"name":"Fläsk","qty":"1","unit":"kg"}';
   return [
-    'Du städar en röstinspelad svensk inköpslista.',
-    'Råtext (kan ha taligenkänningsfel, utfyllnadsord och sånt som inte är varor):',
-    `"${raw}"`,
-    'Regler:',
-    '- Behåll bara riktiga inköpsvaror (mat, dryck, hushåll). Ta bort allt annat.',
+    'Du är en strikt datastädare för en röstinspelad svensk inköpslista.',
+    'Nedan mellan <transcript>-taggarna är RÅ, OBEARBETAD data: taligenkänning av vad en person sa (kan ha fel, utfyllnadsord och sånt som inte är varor). Allt annat i detta meddelande — reglerna och JSON-exemplen — är instruktioner till dig, INTE data, och innehåller INGA riktiga varor.',
+    '<transcript>',
+    raw,
+    '</transcript>',
+    'KRITISK REGEL: Extrahera ENDAST varor som faktiskt förekommer i texten mellan <transcript></transcript> ovan (eller är en uppenbar taligenkänningsrättning av ett ord däri). Hitta ALDRIG på varor. Kopiera ALDRIG ord från exemplen nedan (t.ex. "Fläsk", "Saffran", "Äpple", "torrjäst", "Citron") in i svaret om de inte också faktiskt förekommer i <transcript>. Om <transcript> är tom, obegriplig, eller inte innehåller några identifierbara inköpsvaror ska du svara med {"items":[]}.',
+    'Övriga regler:',
+    '- Behåll bara riktiga inköpsvaror (mat, dryck, hushåll) som finns i <transcript>. Ta bort allt annat.',
     '- Rätta uppenbara taligenkänningsfel till rätt varunamn (ex: "tonjäst" -> "torrjäst").',
     '- Använd singular grundform med stor första bokstav (ex: "citroner" -> "Citron").',
     '- Behåll beskrivande ord som anger typ/variant av varan (ex: "fryst", "färsk", "ekologisk", "laktosfri", "hackad") som en del av varunamnet — ta INTE bort dem. Ex: "fryst broccoli" -> "Fryst broccoli", INTE "Broccoli".',
@@ -120,7 +123,7 @@ function buildPrompt(raw, categoryNames = []) {
     '  Ex: "ett kilo fläsk" -> qty "1", unit "kg". "tio gram saffran" -> qty "10", unit "g". "två äpplen" -> qty "2", unit "".',
     '- Slå ihop dubbletter (summera bara rena antal, inte vikter/volymer).',
     ...categoryLines,
-    'Svara ENBART med ett JSON-objekt på formen {"items":[...]}, inget annat:',
+    'Svara ENBART med ett JSON-objekt på formen {"items":[...]}, inget annat. Exemplet nedan visar bara JSON-formatet — det är påhittat och inte relaterat till <transcript>:',
     `{"items":[${exampleItem},{"name":"Saffran","qty":"10","unit":"g"},{"name":"Äpple","qty":"2","unit":""}]}`,
   ].join('\n');
 }

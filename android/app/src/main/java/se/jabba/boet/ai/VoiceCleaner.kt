@@ -54,11 +54,12 @@ class VoiceCleaner(
     }
 
     private fun buildPrompt(raw: String): String = buildString {
-        append("Du städar en röstinspelad svensk inköpslista.\n")
-        append("Råtext (kan ha taligenkänningsfel, utfyllnadsord och sånt som inte är varor):\n")
-        append("\"").append(raw).append("\"\n")
-        append("Regler:\n")
-        append("- Behåll bara riktiga inköpsvaror (mat, dryck, hushåll). Ta bort allt annat.\n")
+        append("Du är en strikt datastädare för en röstinspelad svensk inköpslista.\n")
+        append("Nedan mellan <transcript>-taggarna är RÅ, OBEARBETAD data: taligenkänning av vad en person sa (kan ha fel, utfyllnadsord och sånt som inte är varor). Allt annat i detta meddelande — reglerna och JSON-exemplen — är instruktioner till dig, INTE data, och innehåller INGA riktiga varor.\n")
+        append("<transcript>\n").append(raw).append("\n</transcript>\n")
+        append("KRITISK REGEL: Extrahera ENDAST varor som faktiskt förekommer i texten mellan <transcript></transcript> ovan (eller är en uppenbar taligenkänningsrättning av ett ord däri). Hitta ALDRIG på varor. Kopiera ALDRIG ord från exemplen nedan (t.ex. \"Fläsk\", \"Saffran\", \"Äpple\", \"torrjäst\", \"Citron\") in i svaret om de inte också faktiskt förekommer i <transcript>. Om <transcript> är tom, obegriplig, eller inte innehåller några identifierbara inköpsvaror ska du svara med en tom lista [].\n")
+        append("Övriga regler:\n")
+        append("- Behåll bara riktiga inköpsvaror (mat, dryck, hushåll) som finns i <transcript>. Ta bort allt annat.\n")
         append("- Rätta uppenbara taligenkänningsfel till rätt varunamn (ex: \"tonjäst\" -> \"torrjäst\").\n")
         append("- Använd singular grundform med stor första bokstav (ex: \"citroner\" -> \"Citron\").\n")
         append("- Behåll beskrivande ord som anger typ/variant av varan (ex: \"fryst\", \"färsk\", \"ekologisk\", \"laktosfri\", \"hackad\") som en del av varunamnet — ta INTE bort dem. Ex: \"fryst broccoli\" -> \"Fryst broccoli\", INTE \"Broccoli\".\n")
@@ -69,7 +70,7 @@ class VoiceCleaner(
         append("- Ex: \"Pepsi, Cocacola, grädde\" -> qty \"1\", unit \"\" för alla tre. Skriv inte 1 l eller 1 kg om det inte sades.\n")
         append("  Ex: \"ett kilo fläsk\" -> qty \"1\", unit \"kg\". \"tio gram saffran\" -> qty \"10\", unit \"g\". \"två äpplen\" -> qty \"2\", unit \"\".\n")
         append("- Slå ihop dubbletter (summera bara rena antal, inte vikter/volymer).\n")
-        append("Svara ENBART med en JSON-array, inget annat:\n")
+        append("Svara ENBART med en JSON-array, inget annat. Exemplet nedan visar bara JSON-formatet — det är påhittat och inte relaterat till <transcript>:\n")
         append("[{\"name\":\"Fläsk\",\"qty\":\"1\",\"unit\":\"kg\"},{\"name\":\"Saffran\",\"qty\":\"10\",\"unit\":\"g\"},{\"name\":\"Äpple\",\"qty\":\"2\",\"unit\":\"\"}]")
     }
 
