@@ -28,11 +28,16 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import se.jabba.boet.R
 import se.jabba.boet.data.Repository
@@ -66,26 +71,75 @@ fun ShoppingScreen(
     var completedExpanded by remember { mutableStateOf(false) }
     var dismissedDone by remember { mutableStateOf(false) }
 
-    // Keep the screen awake while shopping, broadcast presence, and enable pocket
-    // detection: a proximity wake lock turns the screen off when covered — exactly
-    // how phone calls behave — so the phone can ride in a pocket mid-trip.
+    // Broadcast "shopping" presence for as long as this screen is up, regardless of
+    // foreground/background, so the other member's banner + push notifications
+    // reflect the whole trip.
     DisposableEffect(Unit) {
-        val window = (context as? Activity)?.window
-        window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         repo.realtime.sendPresence("shopping", listId)
+        onDispose { repo.realtime.sendPresence("viewing", listId) }
+    }
 
+    // Keep the screen awake and enable pocket detection (a proximity wake lock turns
+    // the screen off when covered, exactly how phone calls behave) ONLY while the
+    // app is actually in the foreground — tied to the Activity lifecycle rather than
+    // just composition, so the sensor stops firing the moment the app is left open
+    // in the background instead of staying active indefinitely. Every return to the
+    // foreground is also treated as a chance the connection went stale (e.g. the
+    // screen was off in a pocket) and triggers an immediate reconnect + resync so
+    // items the other shopper checked in the meantime show up right away.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val window = (context as? Activity)?.window
         val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
-        val proximityLock = if (pm != null &&
-            pm.isWakeLockLevelSupported(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK)
-        ) {
-            pm.newWakeLock(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK, "boet:shopping")
-                .also { runCatching { it.acquire() } }
-        } else null
+        var proximityLock: PowerManager.WakeLock? = null
+        var resyncJob: Job? = null
+
+        fun acquire() {
+            window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            if (proximityLock == null && pm != null &&
+                pm.isWakeLockLevelSupported(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK)
+            ) {
+                proximityLock = pm.newWakeLock(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK, "boet:shopping")
+                    .also { runCatching { it.acquire() } }
+            }
+        }
+        fun release() {
+            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            runCatching { if (proximityLock?.isHeld == true) proximityLock?.release() }
+            proximityLock = null
+        }
+
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> {
+                    acquire()
+                    repo.realtime.reconnectNow()
+                    // Belt-and-suspenders on top of the realtime push: the store is
+                    // often the flakiest connectivity the app ever sees, so poll a
+                    // full snapshot every few seconds while actively shopping —
+                    // keeps both phones converged even if a change event is missed
+                    // or the socket silently drops mid-trip.
+                    resyncJob = scope.launch {
+                        while (true) {
+                            repo.bootstrap()
+                            delay(5000)
+                        }
+                    }
+                }
+                Lifecycle.Event.ON_PAUSE -> {
+                    release()
+                    resyncJob?.cancel()
+                    resyncJob = null
+                }
+                else -> {}
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
 
         onDispose {
-            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            repo.realtime.sendPresence("viewing", listId)
-            runCatching { if (proximityLock?.isHeld == true) proximityLock.release() }
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            release()
+            resyncJob?.cancel()
         }
     }
 
