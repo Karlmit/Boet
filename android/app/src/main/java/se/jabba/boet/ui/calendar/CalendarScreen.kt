@@ -45,6 +45,7 @@ fun CalendarScreen(
     onManageLists: () -> Unit,
     onOpenRecipes: () -> Unit,
     onOpenDiscover: () -> Unit,
+    onOpenTimer: () -> Unit,
     onOpenSettings: () -> Unit,
     onRecipe: (String) -> Unit,
 ) {
@@ -63,6 +64,7 @@ fun CalendarScreen(
                 onSelect = { scope.launch { drawerState.close() }; onSelectList(it) },
                 onManage = { scope.launch { drawerState.close() }; onManageLists() },
                 onRecipes = { scope.launch { drawerState.close() }; onOpenRecipes() },
+                onTimer = { scope.launch { drawerState.close() }; onOpenTimer() },
                 onDiscover = { scope.launch { drawerState.close() }; onOpenDiscover() },
                 onCalendar = { scope.launch { drawerState.close() } },
                 onSettings = { scope.launch { drawerState.close() }; onOpenSettings() },

@@ -65,6 +65,7 @@ fun DiscoverScreen(
     onManageLists: () -> Unit,
     onOpenRecipes: () -> Unit,
     onOpenCalendar: () -> Unit,
+    onOpenTimer: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -138,6 +139,7 @@ fun DiscoverScreen(
                 onSelect = { scope.launch { drawerState.close() }; onSelectList(it) },
                 onManage = { scope.launch { drawerState.close() }; onManageLists() },
                 onRecipes = { scope.launch { drawerState.close() }; onOpenRecipes() },
+                onTimer = { scope.launch { drawerState.close() }; onOpenTimer() },
                 onDiscover = { scope.launch { drawerState.close() } },
                 onCalendar = { scope.launch { drawerState.close() }; onOpenCalendar() },
                 onSettings = { scope.launch { drawerState.close() }; onOpenSettings() },

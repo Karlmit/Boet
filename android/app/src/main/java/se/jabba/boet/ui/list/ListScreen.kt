@@ -83,6 +83,7 @@ fun ListScreen(
     onOpenRecipes: () -> Unit,
     onOpenDiscover: () -> Unit,
     onOpenCalendar: () -> Unit,
+    onOpenTimer: () -> Unit,
     onSelectList: (String) -> Unit,
 ) {
     val vm: ListViewModel = viewModel(
@@ -133,6 +134,7 @@ fun ListScreen(
                 onSelect = { scope.launch { drawerState.close() }; onSelectList(it) },
                 onManage = { scope.launch { drawerState.close() }; onOpenLists() },
                 onRecipes = { scope.launch { drawerState.close() }; onOpenRecipes() },
+                onTimer = { scope.launch { drawerState.close() }; onOpenTimer() },
                 onDiscover = { scope.launch { drawerState.close() }; onOpenDiscover() },
                 onCalendar = { scope.launch { drawerState.close() }; onOpenCalendar() },
                 onSettings = { scope.launch { drawerState.close() }; onOpenSettings() },
@@ -342,6 +344,7 @@ fun ListsDrawer(
     onSelect: (String) -> Unit,
     onManage: () -> Unit,
     onRecipes: () -> Unit,
+    onTimer: () -> Unit,
     onDiscover: () -> Unit,
     onCalendar: () -> Unit,
     onSettings: () -> Unit,
@@ -382,6 +385,15 @@ fun ListsDrawer(
                 icon = { Icon(Icons.Default.Restaurant, contentDescription = null, tint = MossDeep) },
                 selected = false,
                 onClick = onRecipes,
+                colors = NavigationDrawerItemDefaults.colors(unselectedContainerColor = WarmWhite),
+                modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
+            )
+
+            NavigationDrawerItem(
+                label = { Text(stringResource(R.string.timer_title), style = BoetType.body, color = MossDeep) },
+                icon = { Icon(Icons.Default.Timer, contentDescription = null, tint = MossDeep) },
+                selected = false,
+                onClick = onTimer,
                 colors = NavigationDrawerItemDefaults.colors(unselectedContainerColor = WarmWhite),
                 modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
             )

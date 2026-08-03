@@ -64,6 +64,7 @@ fun RecipeDetailScreen(
     recipeId: String,
     onEdit: () -> Unit,
     onBack: () -> Unit,
+    onOpenTimer: () -> Unit = {},
     // Reports the keep-awake (lightbulb) toggle so the host can hide the floating
     // Matkasse pill while cooking; always reset to false when leaving the screen.
     onKeepAwakeChanged: (Boolean) -> Unit = {},
@@ -222,6 +223,11 @@ fun RecipeDetailScreen(
                                 },
                                 enabled = categoryStatus != "queued",
                                 onClick = { menuOpen = false; scope.launch { repo.resortRecipeCategories(recipeId) } },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.timer_title), color = Charcoal) },
+                                leadingIcon = { Icon(Icons.Default.Timer, contentDescription = null, tint = MossDeep) },
+                                onClick = { menuOpen = false; onOpenTimer() },
                             )
                         }
                     }

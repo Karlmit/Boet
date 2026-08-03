@@ -239,4 +239,32 @@
     <string name="widget_quick_add">Lägg till i Matkassen</string>
     <string name="widget_add_more_hint">Flera varor? Skriv komma emellan.</string>
     <string name="widget_mark_done">Markera som klar</string>
+
+    <!-- Timer -->
+    <string name="timer_title">Timer</string>
+    <string name="timer_start">Starta</string>
+    <string name="timer_pause">Pausa</string>
+    <string name="timer_lap">Varv</string>
+    <string name="timer_lap_n">Varv %1$d</string>
+    <string name="timer_reset">Nollställ</string>
+    <string name="timer_tips_title">Stektips</string>
+    <string name="timer_tips_subtitle">Ungefärliga tider för en het stekpanna – justera efter tjocklek.</string>
+    <string name="timer_tip_steak_name">Biff</string>
+    <string name="timer_tip_steak_time">3–4 min per sida</string>
+    <string name="timer_tip_steak_note">Vänd en gång, låt vila några minuter innan du skär i den.</string>
+    <string name="timer_tip_chicken_name">Kycklingfilé</string>
+    <string name="timer_tip_chicken_time">6–8 min per sida</string>
+    <string name="timer_tip_chicken_note">Skär i den tjockaste delen – klar vid 72°C innertemperatur.</string>
+    <string name="timer_tip_pork_name">Fläskkotlett</string>
+    <string name="timer_tip_pork_time">4–5 min per sida</string>
+    <string name="timer_tip_pork_note">Klar vid ca 70°C innertemperatur.</string>
+    <string name="timer_tip_salmon_name">Lax</string>
+    <string name="timer_tip_salmon_time">3–4 min per sida</string>
+    <string name="timer_tip_salmon_note">Vänd försiktigt – klar när köttet lossnar lätt med en gaffel.</string>
+    <string name="timer_tip_burger_name">Köttfärsbiff / burgare</string>
+    <string name="timer_tip_burger_time">3–4 min per sida</string>
+    <string name="timer_tip_burger_note">Tryck lätt med stekspaden för en jämn yta.</string>
+    <string name="timer_tip_lamb_name">Lammkotlett</string>
+    <string name="timer_tip_lamb_time">2–3 min per sida</string>
+    <string name="timer_tip_lamb_note">Låt vila några minuter före servering.</string>
 </resources>

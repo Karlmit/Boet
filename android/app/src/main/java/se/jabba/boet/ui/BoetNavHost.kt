@@ -39,6 +39,7 @@ import se.jabba.boet.ui.recipes.RecipeUrlScreen
 import se.jabba.boet.ui.recipes.RecipesScreen
 import se.jabba.boet.ui.settings.SettingsScreen
 import se.jabba.boet.ui.shopping.ShoppingScreen
+import se.jabba.boet.ui.timer.TimerScreen
 import se.jabba.boet.update.UpdatePrompt
 import se.jabba.boet.util.InstagramUrl
 import kotlinx.coroutines.launch
@@ -47,7 +48,7 @@ import kotlinx.coroutines.launch
 // onboarding, and Shopping Mode — everywhere else the household's grocery list
 // is one tap away (and one swipe back), even from deep screens like a recipe.
 private fun showMatkassePill(route: String?): Boolean =
-    route != null && route != "onboarding" && route != "home" && !route.startsWith("shopping/")
+    route != null && route != "onboarding" && route != "home" && route != "timer" && !route.startsWith("shopping/")
 
 @Composable
 fun BoetNavHost(
@@ -113,6 +114,7 @@ fun BoetNavHost(
     val onOpenRecipesFromDrawer: () -> Unit = { nav.navigate("recipes") { launchSingleTop = true } }
     val onOpenDiscoverFromDrawer: () -> Unit = { nav.navigate("recipe/discover") { launchSingleTop = true } }
     val onOpenCalendarFromDrawer: () -> Unit = { nav.navigate("calendar") { launchSingleTop = true } }
+    val onOpenTimerFromDrawer: () -> Unit = { nav.navigate("timer") { launchSingleTop = true } }
     val onOpenSettingsFromDrawer: () -> Unit = { nav.navigate("settings") }
 
     val start = if (settings.identity == null) "onboarding" else "home"
@@ -154,6 +156,7 @@ fun BoetNavHost(
                         onOpenRecipes = onOpenRecipesFromDrawer,
                         onOpenDiscover = onOpenDiscoverFromDrawer,
                         onOpenCalendar = onOpenCalendarFromDrawer,
+                        onOpenTimer = onOpenTimerFromDrawer,
                         onSelectList = { selectedListId = it },
                     )
                 }
@@ -184,6 +187,7 @@ fun BoetNavHost(
                     onManageLists = onManageListsFromDrawer,
                     onOpenDiscover = onOpenDiscoverFromDrawer,
                     onOpenCalendar = onOpenCalendarFromDrawer,
+                    onOpenTimer = onOpenTimerFromDrawer,
                     onOpenSettings = onOpenSettingsFromDrawer,
                 )
             }
@@ -199,6 +203,7 @@ fun BoetNavHost(
                     onManageLists = onManageListsFromDrawer,
                     onOpenRecipes = onOpenRecipesFromDrawer,
                     onOpenCalendar = onOpenCalendarFromDrawer,
+                    onOpenTimer = onOpenTimerFromDrawer,
                     onOpenSettings = onOpenSettingsFromDrawer,
                 )
             }
@@ -212,6 +217,7 @@ fun BoetNavHost(
                     onManageLists = onManageListsFromDrawer,
                     onOpenRecipes = onOpenRecipesFromDrawer,
                     onOpenDiscover = onOpenDiscoverFromDrawer,
+                    onOpenTimer = onOpenTimerFromDrawer,
                     onOpenSettings = onOpenSettingsFromDrawer,
                     onRecipe = { id -> nav.navigate("recipe/$id") },
                 )
@@ -268,6 +274,7 @@ fun BoetNavHost(
                     recipeId = id,
                     onEdit = { nav.navigate("recipe/$id/edit") },
                     onBack = { nav.popBackStack() },
+                    onOpenTimer = { nav.navigate("timer") },
                     onKeepAwakeChanged = { cookingKeepAwake = it },
                 )
             }
@@ -306,6 +313,10 @@ fun BoetNavHost(
             composable("listsettings/{listId}") { entry ->
                 val id = entry.arguments?.getString("listId") ?: return@composable
                 ListSettingsScreen(repo = repo, listId = id, serverUrl = settings.serverUrl, onBack = { nav.popBackStack() })
+            }
+
+            composable("timer") {
+                TimerScreen(onBack = { nav.popBackStack() })
             }
         }
 

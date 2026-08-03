@@ -230,4 +230,32 @@
     <string name="widget_quick_add">Add to Matkasse</string>
     <string name="widget_add_more_hint">Adding several? Separate with commas.</string>
     <string name="widget_mark_done">Mark as done</string>
+
+    <!-- Timer -->
+    <string name="timer_title">Timer</string>
+    <string name="timer_start">Start</string>
+    <string name="timer_pause">Pause</string>
+    <string name="timer_lap">Lap</string>
+    <string name="timer_lap_n">Lap %1$d</string>
+    <string name="timer_reset">Reset</string>
+    <string name="timer_tips_title">Frying tips</string>
+    <string name="timer_tips_subtitle">Rough times for a hot pan – adjust for thickness.</string>
+    <string name="timer_tip_steak_name">Steak</string>
+    <string name="timer_tip_steak_time">3–4 min per side</string>
+    <string name="timer_tip_steak_note">Flip once, let it rest a few minutes before cutting.</string>
+    <string name="timer_tip_chicken_name">Chicken breast</string>
+    <string name="timer_tip_chicken_time">6–8 min per side</string>
+    <string name="timer_tip_chicken_note">Cut into the thickest part – done at 72°C (162°F) internal temp.</string>
+    <string name="timer_tip_pork_name">Pork chop</string>
+    <string name="timer_tip_pork_time">4–5 min per side</string>
+    <string name="timer_tip_pork_note">Done at about 70°C (158°F) internal temp.</string>
+    <string name="timer_tip_salmon_name">Salmon</string>
+    <string name="timer_tip_salmon_time">3–4 min per side</string>
+    <string name="timer_tip_salmon_note">Turn gently – done when it flakes easily with a fork.</string>
+    <string name="timer_tip_burger_name">Burger patty</string>
+    <string name="timer_tip_burger_time">3–4 min per side</string>
+    <string name="timer_tip_burger_note">Press lightly with the spatula for an even sear.</string>
+    <string name="timer_tip_lamb_name">Lamb chop</string>
+    <string name="timer_tip_lamb_time">2–3 min per side</string>
+    <string name="timer_tip_lamb_note">Let it rest a few minutes before serving.</string>
 </resources>
