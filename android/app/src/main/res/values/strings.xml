@@ -241,7 +241,7 @@
     <string name="widget_mark_done">Markera som klar</string>
 
     <!-- Timer -->
-    <string name="timer_title">Timer</string>
+    <string name="timer_title">Stoppur</string>
     <string name="timer_start">Starta</string>
     <string name="timer_pause">Pausa</string>
     <string name="timer_lap">Varv</string>

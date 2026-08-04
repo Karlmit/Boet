@@ -20,12 +20,16 @@ import androidx.compose.material.icons.filled.Whatshot
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -81,7 +85,7 @@ fun TimerScreen(onBack: () -> Unit) {
                 Box(Modifier.fillMaxWidth().padding(top = 24.dp), contentAlignment = Alignment.Center) {
                     AnalogStopwatchDial(
                         elapsedMillis = vm.elapsedMillis,
-                        modifier = Modifier.size(280.dp),
+                        modifier = Modifier.size(304.dp),
                     )
                 }
             }
@@ -254,13 +258,24 @@ private fun GhostPillButton(text: String, icon: androidx.compose.ui.graphics.vec
 }
 
 // A classic chronograph face: 60 rim ticks (major every 5th), a sweeping second
-// hand doing one full rotation per minute, and a small 30-minute totalizer
-// sub-dial near 12 o'clock — purely decorative motion around the authoritative
-// digital MM:SS reading at the center.
+// hand doing one full rotation per minute, and a 30-minute totalizer sub-dial
+// near 12 o'clock — its own ring of minute ticks (major every 5, numbered) so
+// the sub-hand's position is actually readable, not just decorative — around
+// the authoritative digital MM:SS reading at the center.
 @Composable
 private fun AnalogStopwatchDial(elapsedMillis: Long, modifier: Modifier = Modifier) {
     val secondsFraction = (elapsedMillis % 60_000L) / 60_000f
     val minutesFraction = (elapsedMillis % (30 * 60_000L)) / (30 * 60_000f)
+    val density = LocalDensity.current
+    val subLabelPaint = remember(density) {
+        android.graphics.Paint().apply {
+            color = MossDeep.toArgb()
+            textAlign = android.graphics.Paint.Align.CENTER
+            isAntiAlias = true
+            textSize = with(density) { 9.sp.toPx() }
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+        }
+    }
 
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
         Canvas(modifier = Modifier.fillMaxSize()) {
@@ -287,18 +302,47 @@ private fun AnalogStopwatchDial(elapsedMillis: Long, modifier: Modifier = Modifi
                 )
             }
 
-            // 30-minute totalizer sub-dial.
-            val subRadius = radius * 0.24f
-            val subCenter = Offset(center.x, center.y - radius * 0.44f)
+            // 30-minute totalizer sub-dial — its own tick ring (30 minor ticks,
+            // major + numbered every 5 minutes) so the hand's position reads
+            // against something, the same way the outer second ring does.
+            val subRadius = radius * 0.32f
+            val subCenter = Offset(center.x, center.y - radius * 0.46f)
             drawCircle(color = Leaf, radius = subRadius, center = subCenter)
             drawCircle(color = Sage, radius = subRadius, center = subCenter, style = Stroke(width = 1.dp.toPx()))
+
+            for (m in 0 until 30) {
+                val angleDeg = m * 12f - 90f
+                val angle = Math.toRadians(angleDeg.toDouble())
+                val isMajor = m % 5 == 0
+                val outer = subRadius - 3.dp.toPx()
+                val inner = outer - (if (isMajor) 7.dp.toPx() else 3.5.dp.toPx())
+                val cosA = cos(angle).toFloat()
+                val sinA = sin(angle).toFloat()
+                drawLine(
+                    color = if (isMajor) MossDeep else MossDeep.copy(alpha = 0.45f),
+                    start = Offset(subCenter.x + inner * cosA, subCenter.y + inner * sinA),
+                    end = Offset(subCenter.x + outer * cosA, subCenter.y + outer * sinA),
+                    strokeWidth = if (isMajor) 1.6.dp.toPx() else 0.8.dp.toPx(),
+                    cap = StrokeCap.Round,
+                )
+                if (isMajor) {
+                    val labelRadius = inner - 8.dp.toPx()
+                    drawContext.canvas.nativeCanvas.drawText(
+                        m.toString(),
+                        subCenter.x + labelRadius * cosA,
+                        subCenter.y + labelRadius * sinA + subLabelPaint.textSize * 0.35f,
+                        subLabelPaint,
+                    )
+                }
+            }
+
             val minuteAngle = Math.toRadians((minutesFraction * 360f - 90f).toDouble())
             drawLine(
                 color = MossDeep,
                 start = subCenter,
                 end = Offset(
-                    subCenter.x + subRadius * 0.7f * cos(minuteAngle).toFloat(),
-                    subCenter.y + subRadius * 0.7f * sin(minuteAngle).toFloat(),
+                    subCenter.x + subRadius * 0.55f * cos(minuteAngle).toFloat(),
+                    subCenter.y + subRadius * 0.55f * sin(minuteAngle).toFloat(),
                 ),
                 strokeWidth = 2.dp.toPx(),
                 cap = StrokeCap.Round,

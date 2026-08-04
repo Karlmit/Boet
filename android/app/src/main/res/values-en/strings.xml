@@ -232,7 +232,7 @@
     <string name="widget_mark_done">Mark as done</string>
 
     <!-- Timer -->
-    <string name="timer_title">Timer</string>
+    <string name="timer_title">Stopwatch</string>
     <string name="timer_start">Start</string>
     <string name="timer_pause">Pause</string>
     <string name="timer_lap">Lap</string>
