@@ -21,7 +21,7 @@ const WHISPER_LANGUAGE = process.env.WHISPER_LANGUAGE || 'sv';
 // CPU inference of a short voice-add clip should be quick, but give it room.
 const WHISPER_TIMEOUT_MS = parseInt(process.env.WHISPER_TIMEOUT_MS || '30000', 10);
 
-const EXT_BY_CONTENT_TYPE = {
+export const EXT_BY_CONTENT_TYPE = {
   'audio/wav': 'wav', 'audio/x-wav': 'wav', 'audio/wave': 'wav',
   'audio/webm': 'webm', 'audio/ogg': 'ogg', 'audio/mpeg': 'mp3',
   'audio/mp4': 'm4a', 'audio/aac': 'aac',

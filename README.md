@@ -130,6 +130,10 @@ services:
       # returns 503 instead of silently doing nothing).
       WHISPER_URL: http://faster-whisper:8000
       WHISPER_MODEL: deepdml/faster-whisper-large-v3-turbo-ct2
+      # Rolling archive of the kitchen tablet's raw voice-add clips, for
+      # spot-checking speech-to-text quality — only the newest 10 are kept.
+      RECORDINGS_DIR: /data/recordings
+      # RECORDINGS_MAX: "10"
       # Instagram Reel recipe import. Instagram blocks unauthenticated
       # scraping outright, so fetching a Reel's caption/video goes through the
       # Apify "Instagram Reel Scraper" actor (apify.com/apify/instagram-reel-scraper)
@@ -149,6 +153,7 @@ services:
       # REEL_IMPORT_CONFIDENCE_THRESHOLD: "0.75"
     volumes:
       - /mnt/user/appdata/Boet/uploads:/data/uploads
+      - /mnt/user/appdata/Boet/voice-recordings:/data/recordings
       # - /mnt/user/appdata/Boet/fcm.json:/secrets/fcm.json:ro
     ports:
       - "3020:3020"

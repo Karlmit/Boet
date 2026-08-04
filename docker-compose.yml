@@ -75,6 +75,12 @@ services:
       # endpoint then returns 503 instead of silently doing nothing).
       WHISPER_URL: ${WHISPER_URL:-http://faster-whisper:8000}
       WHISPER_MODEL: ${WHISPER_MODEL:-deepdml/faster-whisper-large-v3-turbo-ct2}
+      # Rolling archive of the kitchen tablet's raw voice-add clips (see
+      # server/src/recordings.js), for spot-checking STT quality. Only the
+      # newest RECORDINGS_MAX (default 10) are kept; older ones are deleted
+      # automatically as new ones land.
+      RECORDINGS_DIR: /data/recordings
+      RECORDINGS_MAX: ${RECORDINGS_MAX:-10}
       # Instagram Reel recipe import. Instagram blocks unauthenticated
       # scraping outright as of 2026, so fetching a Reel's caption/video goes
       # through the Apify "Instagram Reel Scraper" actor (apify.com/apify/
@@ -106,6 +112,7 @@ services:
       REEL_IMPORT_CONFIDENCE_THRESHOLD: ${REEL_IMPORT_CONFIDENCE_THRESHOLD:-0.75}
     volumes:
       - boet-uploads:/data/uploads
+      - boet-recordings:/data/recordings
     ports:
       # Exposed on the host (Unraid) as 3020 -> forwarded to boet.jabba.se
       - "3020:3020"
@@ -174,3 +181,4 @@ volumes:
   boet-uploads:
   boet-ollama:
   boet-whisper:
+  boet-recordings:

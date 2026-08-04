@@ -117,6 +117,11 @@ Content-Type: application/json
 Whatever your device records/encodes most cheaply is fine — a short clip is
 plenty, don't over-think fidelity.
 
+Every clip is also saved to `RECORDINGS_DIR` (default `data/recordings`, see
+`server/src/recordings.js`) as a rolling archive of the newest
+`RECORDINGS_MAX` clips (default 10, oldest deleted automatically) — handy for
+spot-checking transcription quality by ear.
+
 Response:
 
 ```json

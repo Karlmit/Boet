@@ -4,6 +4,7 @@ import { HOUSEHOLD_ID } from '../seed.js';
 import { whisperEnabled, whisperTranscribe } from '../whisper.js';
 import { cleanVoice } from '../voice.js';
 import { createItems } from './items.js';
+import { saveRecording } from '../recordings.js';
 
 export const voice = Router();
 
@@ -22,7 +23,10 @@ voice.post('/voice/add-from-audio', async (req, res) => {
   const { audioBase64, contentType = 'audio/wav' } = req.body || {};
   if (!audioBase64) return res.status(400).json({ error: 'audioBase64 required' });
 
-  const transcript = await whisperTranscribe(Buffer.from(audioBase64, 'base64'), contentType);
+  const audioBuffer = Buffer.from(audioBase64, 'base64');
+  saveRecording(audioBuffer, contentType); // rolling last-10 archive, see recordings.js
+
+  const transcript = await whisperTranscribe(audioBuffer, contentType);
   if (!transcript) return res.status(503).json({ error: 'transcription failed' });
 
   const { rows: listRows } = await query(
