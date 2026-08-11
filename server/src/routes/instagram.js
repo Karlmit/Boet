@@ -4,9 +4,8 @@ import { query } from '../db.js';
 import { hub } from '../hub.js';
 import { HOUSEHOLD_ID } from '../seed.js';
 import { recipeRow } from '../serialize.js';
-import { normalizeUrl } from '../scrape.js';
 import { validateInstagramUrl, InstagramUrlError } from '../instagram.js';
-import { importInstagramReel } from '../instagram-import.js';
+import { importInstagramReel, generateFallbackTitle } from '../instagram-import.js';
 import { mirrorImage } from './media.js';
 
 export const instagram = Router();
@@ -14,11 +13,14 @@ export const instagram = Router();
 // Import a recipe from an Instagram Reel. Mirrors /recipes/scrape-async
 // (routes/scrape.js): placeholder insert -> 202 + hub 'create' -> fire-and-
 // forget background fetch+structure -> onStatus merge-writes -> final UPDATE
-// + hub 'update'. Deduplicated per household via recipes.source_key
-// ("instagram:<normalized>"), same mechanism/index url-scrape and MealDB
-// import use, so re-sharing the same Reel is instant and never duplicates —
-// retries a prior `error` in place.
-// body: { url } -> 202/200 { ...recipeRow }
+// + hub 'update'. Deliberately NOT deduplicated (no source_key, unlike
+// scrape/MealDB import): every share always inserts a brand-new row, so a
+// failed or still-processing attempt is never silently reused/overwritten
+// by a later share — of the same Reel or a different one. A previous
+// version reused an existing row keyed on the normalized URL and retried a
+// prior `error` in place, which meant re-sharing (or racing) the same Reel
+// clobbered whatever was already there.
+// body: { url } -> 202 { ...recipeRow }
 instagram.post('/recipes/instagram-async', async (req, res) => {
   const inputUrl = String((req.body || {}).url || '').trim();
   if (!inputUrl) return res.status(400).json({ error: 'url required' });
@@ -29,59 +31,25 @@ instagram.post('/recipes/instagram-async', async (req, res) => {
     return res.status(400).json({ error: e instanceof InstagramUrlError ? 'not an instagram reel url' : 'invalid url' });
   }
 
-  let normalized;
-  try {
-    normalized = normalizeUrl(inputUrl);
-  } catch {
-    return res.status(400).json({ error: 'invalid url' });
-  }
-
-  const sourceKey = `instagram:${normalized}`;
-  const { rows: existingRows } = await query(
-    `SELECT * FROM recipes WHERE household_id=$1 AND source_key=$2 LIMIT 1`,
-    [HOUSEHOLD_ID, sourceKey]
+  const id = nanoid();
+  // Placeholder name while queued/processing, and the ultimate fallback if
+  // the import fails AND the AI can't even title it from the caption — a
+  // random suffix so simultaneous failed shares stay visually distinct
+  // instead of collapsing into an indistinguishable blank/duplicate title.
+  const placeholderName = `Recept ${Math.floor(1000 + Math.random() * 9000)}`;
+  const placeholder = {
+    name: placeholderName, description: null, image: null, servings: null, totalTime: null,
+    sourceUrl: inputUrl, instagramUrl: inputUrl, ingredients: [], steps: [],
+    aiStatus: 'queued', aiError: null,
+  };
+  const { rows } = await query(
+    `INSERT INTO recipes (id, household_id, data, source_key, position)
+     VALUES ($1,$2,$3,NULL,0)
+     RETURNING *`,
+    [id, HOUSEHOLD_ID, placeholder]
   );
-  const existing = existingRows[0];
-
-  if (existing && existing.data?.aiStatus !== 'error') {
-    return res.status(200).json(recipeRow(existing));
-  }
-
-  let id;
-  let created;
-  if (existing) {
-    id = existing.id;
-    const { rows } = await query(
-      `UPDATE recipes SET data = data || $2::jsonb, updated_at = now() WHERE id=$1 RETURNING *`,
-      [id, JSON.stringify({ aiStatus: 'queued', aiError: null })]
-    );
-    created = recipeRow(rows[0]);
-    hub.emit('update', 'recipe', created);
-  } else {
-    id = nanoid();
-    const placeholder = {
-      name: '', description: null, image: null, servings: null, totalTime: null,
-      sourceUrl: inputUrl, instagramUrl: inputUrl, ingredients: [], steps: [],
-      aiStatus: 'queued', aiError: null,
-    };
-    const { rows } = await query(
-      `INSERT INTO recipes (id, household_id, data, source_key, position)
-       VALUES ($1,$2,$3,$4,0)
-       ON CONFLICT (household_id, source_key) WHERE source_key IS NOT NULL DO NOTHING
-       RETURNING *`,
-      [id, HOUSEHOLD_ID, placeholder, sourceKey]
-    );
-    if (rows.length === 0) {
-      // Lost a race with a concurrent import of the same Reel.
-      const { rows: r2 } = await query(
-        `SELECT * FROM recipes WHERE household_id=$1 AND source_key=$2 LIMIT 1`,
-        [HOUSEHOLD_ID, sourceKey]
-      );
-      return res.status(200).json(recipeRow(r2[0]));
-    }
-    created = recipeRow(rows[0]);
-    hub.emit('create', 'recipe', created);
-  }
+  const created = recipeRow(rows[0]);
+  hub.emit('create', 'recipe', created);
   res.status(202).json(created);
 
   // Fire-and-forget: response already sent. Progress/result reach clients only
@@ -113,7 +81,13 @@ instagram.post('/recipes/instagram-async', async (req, res) => {
           aiError: null,
         }
       : {
-          name: '', description: null, image: mirroredImage, servings: null, totalTime: null,
+          // Full structuring failed — ask the AI for just a title from the
+          // caption it already fetched, so the recipe stays identifiable
+          // (and still has its Instagram link) instead of going blank.
+          // Falls back to the random-number placeholder name if there's no
+          // caption or the title call itself fails.
+          name: (await generateFallbackTitle(result?.caption).catch(() => null)) || placeholderName,
+          description: null, image: mirroredImage, servings: null, totalTime: null,
           sourceUrl: inputUrl, instagramUrl: inputUrl, ingredients: [], steps: [],
           aiStatus: 'error', aiError: 'AI:n kunde inte tolka receptet från Instagram-inlägget.',
         };
@@ -125,9 +99,14 @@ instagram.post('/recipes/instagram-async', async (req, res) => {
   } catch (e) {
     console.error(`[boet] instagram import (${id}) threw:`, e);
     const msg = e?.userFacing ? e.message : 'Kunde inte importera från Instagram. Försök igen.';
+    // Same caption-derived title fallback as above; e.caption is only set
+    // when importInstagramReel had already fetched a caption before failing.
+    const fallbackTitle = await generateFallbackTitle(e?.caption).catch(() => null);
+    const patch = { aiStatus: 'error', aiError: msg };
+    if (fallbackTitle) patch.name = fallbackTitle;
     const { rows: r } = await query(
       `UPDATE recipes SET data = data || $2::jsonb, updated_at = now() WHERE id=$1 RETURNING *`,
-      [id, JSON.stringify({ aiStatus: 'error', aiError: msg })]
+      [id, JSON.stringify(patch)]
     );
     if (r[0]) hub.emit('update', 'recipe', recipeRow(r[0]));
   }

@@ -213,6 +213,40 @@ function captionCompleteEnough(check) {
   return Boolean(check?.completeEnoughForParsing && Number(check.confidence) >= REEL_IMPORT_CONFIDENCE_THRESHOLD);
 }
 
+// --- Fallback title (caption -> short title, used when structuring fails) --
+
+function fallbackTitlePrompt(caption) {
+  return `Read this Instagram caption for a recipe/food video and come up with
+a short, appetizing recipe title in Swedish (max 6 words, no quotes, no emoji,
+no trailing punctuation).
+
+Caption:
+"""
+${caption}
+"""
+
+Output ONLY this JSON:
+{"title":"..."}`;
+}
+
+// Used when the full recipe-structuring pipeline gives up (no doc) but a
+// caption was fetched — gives the user a real, readable name instead of the
+// random-number placeholder, so a failed import still shows what it was
+// about. Returns null if there's no caption to work with, no LLM backend is
+// configured, or the call/parse fails — callers keep the placeholder name
+// in that case, same "fail toward doing nothing extra" convention as
+// checkCaptionCompleteness above.
+export async function generateFallbackTitle(caption) {
+  if (!caption || !recipeLlmEnabled()) return null;
+  const prompt = fallbackTitlePrompt(caption);
+  const reply = recipeUsingCloud()
+    ? await recipeGenerateCloud(prompt, { timeoutMs: 20000 })
+    : await recipeGenerateLocal(prompt, { timeoutMs: 20000 });
+  const obj = parseJsonObject(reply);
+  const title = typeof obj?.title === 'string' ? obj.title.trim() : '';
+  return title || null;
+}
+
 // --- Markdown evidence bridge (video path only) -------------------------
 
 function fmtIngredient(ing) {
@@ -261,10 +295,12 @@ export function buildEvidenceMarkdown({ url, caption, evidence }) {
 // The full pipeline for routes/instagram.js: fetch caption -> decide if it's
 // enough -> caption path (existing parseRecipeText) OR video path (download
 // -> Gemini -> markdown -> existing parseRecipeText). Returns
-// { doc, thumbnail } where doc may be null (caller produces aiStatus:'error'),
-// or throws an Error with `userFacing: true` and a Swedish message for the
-// specific failures the user can act on (no video available, download
-// failed, video analysis found nothing).
+// { doc, thumbnail, caption } where doc may be null (caller produces
+// aiStatus:'error', and can pass `caption` to generateFallbackTitle), or
+// throws an Error with `userFacing: true`, a Swedish message, and (when a
+// caption was already fetched) a `caption` property, for the specific
+// failures the user can act on (no video available, download failed, video
+// analysis found nothing).
 export async function importInstagramReel(url, { onStatus } = {}) {
   if (!instagramImportEnabled()) {
     throw Object.assign(new Error('Instagram-import är inte konfigurerat på servern.'), { userFacing: true });
@@ -296,13 +332,13 @@ export async function importInstagramReel(url, { onStatus } = {}) {
     onStatus?.('downloading_video');
     const videoPath = await downloadInstagramVideo(meta.videoUrl);
     if (!videoPath) {
-      throw Object.assign(new Error('Kunde inte ladda ner videon från Instagram. Klistra in texten manuellt istället.'), { userFacing: true });
+      throw Object.assign(new Error('Kunde inte ladda ner videon från Instagram. Klistra in texten manuellt istället.'), { userFacing: true, caption });
     }
     try {
       onStatus?.('analyzing_video');
       const evidence = await extractRecipeFromVideo(videoPath, { timeoutMs: REEL_VIDEO_TIMEOUT_SECONDS * 1000 });
       if (!evidence) {
-        throw Object.assign(new Error('AI:n kunde inte hitta ett recept i videon.'), { userFacing: true });
+        throw Object.assign(new Error('AI:n kunde inte hitta ett recept i videon.'), { userFacing: true, caption });
       }
       const markdown = buildEvidenceMarkdown({ url, caption, evidence });
       doc = await parseRecipeText(markdown, { onStatus });
@@ -310,8 +346,8 @@ export async function importInstagramReel(url, { onStatus } = {}) {
       await fs.rm(videoPath, { force: true });
     }
   } else if ((useVideoPath || !doc) && !meta.videoUrl) {
-    throw Object.assign(new Error('Texten till Instagram-inlägget räckte inte och ingen video kunde hämtas. Klistra in receptet manuellt istället.'), { userFacing: true });
+    throw Object.assign(new Error('Texten till Instagram-inlägget räckte inte och ingen video kunde hämtas. Klistra in receptet manuellt istället.'), { userFacing: true, caption });
   }
 
-  return { doc, thumbnail: meta.thumbnail };
+  return { doc, thumbnail: meta.thumbnail, caption };
 }
