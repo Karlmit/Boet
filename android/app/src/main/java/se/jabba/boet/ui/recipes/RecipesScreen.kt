@@ -4,8 +4,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
@@ -222,42 +220,45 @@ fun RecipesScreen(
                 )
             }
         } else {
-            Column(Modifier.fillMaxSize().padding(padding)) {
+            LazyVerticalStaggeredGrid(
+                columns = StaggeredGridCells.Fixed(2),
+                state = gridState,
+                modifier = Modifier.fillMaxSize().padding(padding),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 96.dp),
+                verticalItemSpacing = 8.dp,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 // Jump nav: one link per visible category, in the same order they
-                // appear below — tapping one scrolls the grid so that category's
-                // card is the first thing in view.
+                // appear below. It's a normal (non-pinned) full-width row at the
+                // top of the scrolling content — wraps to show every category with
+                // no horizontal scroll, and scrolls away like everything else.
+                // Tapping a link scrolls straight to that category's card; +1
+                // accounts for this row occupying grid item index 0.
                 if (groups.size > 1) {
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        contentPadding = PaddingValues(horizontal = 16.dp),
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                    ) {
-                        itemsIndexed(groups, key = { _, g -> g.id ?: " uncategorized" }) { index, group ->
-                            CategoryLinkChip(
-                                name = group.name,
-                                onClick = { scope.launch { gridState.animateScrollToItem(index) } },
-                            )
+                    item(span = StaggeredGridItemSpan.FullLine) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                        ) {
+                            groups.forEachIndexed { index, group ->
+                                CategoryLinkChip(
+                                    name = group.name,
+                                    onClick = { scope.launch { gridState.animateScrollToItem(index + 1) } },
+                                )
+                            }
                         }
                     }
                 }
-                LazyVerticalStaggeredGrid(
-                    columns = StaggeredGridCells.Fixed(2),
-                    state = gridState,
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp),
-                    verticalItemSpacing = 8.dp,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    // A category with a single recipe only spans one column, so
-                    // the next category's card can begin beside it in column two
-                    // instead of always dropping to a fresh full-width row.
-                    itemsIndexed(
-                        groups,
-                        key = { _, g -> g.id ?: " uncategorized" },
-                        span = { _, g -> if (g.recipes.size <= 1) StaggeredGridItemSpan.SingleLane else StaggeredGridItemSpan.FullLine },
-                    ) { _, group ->
-                        RecipeGroupCard(group = group, serverUrl = repo.serverUrl(), onOpenRecipe = onOpenRecipe)
-                    }
+                // A category with a single recipe only spans one column, so the
+                // next category's card can begin beside it in column two instead
+                // of always dropping to a fresh full-width row.
+                itemsIndexed(
+                    groups,
+                    key = { _, g -> g.id ?: " uncategorized" },
+                    span = { _, g -> if (g.recipes.size <= 1) StaggeredGridItemSpan.SingleLane else StaggeredGridItemSpan.FullLine },
+                ) { _, group ->
+                    RecipeGroupCard(group = group, serverUrl = repo.serverUrl(), onOpenRecipe = onOpenRecipe)
                 }
             }
         }
