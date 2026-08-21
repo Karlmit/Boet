@@ -4,6 +4,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
@@ -225,12 +227,12 @@ fun RecipesScreen(
                 // appear below — tapping one scrolls the grid so that category's
                 // card is the first thing in view.
                 if (groups.size > 1) {
-                    FlowRow(
+                    LazyRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
                     ) {
-                        groups.forEachIndexed { index, group ->
+                        itemsIndexed(groups, key = { _, g -> g.id ?: " uncategorized" }) { index, group ->
                             CategoryLinkChip(
                                 name = group.name,
                                 onClick = { scope.launch { gridState.animateScrollToItem(index) } },
