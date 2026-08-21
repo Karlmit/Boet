@@ -30,8 +30,8 @@ android {
         applicationId = "se.jabba.boet"
         minSdk = 26
         targetSdk = 34
-        versionCode = 44
-        versionName = "1.43"
+        versionCode = 45
+        versionName = "1.44"
         vectorDrawables { useSupportLibrary = true }
     }
 
