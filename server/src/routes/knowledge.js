@@ -4,6 +4,7 @@ import { HOUSEHOLD_ID } from '../seed.js';
 import { guessCategory } from '../categorize.js';
 import { parseRecipe } from '../ai.js';
 import { cleanVoice } from '../voice.js';
+import { loadHouseholdVocabulary } from '../grocery-vocab.js';
 import { itemRow, listRow, categoryRow, favoriteRow, recipeRow, recipeCategoryRow, calendarSlotRow } from '../serialize.js';
 import { RECIPE_SELECT } from './recipes.js';
 import { CALENDAR_SELECT } from './calendar.js';
@@ -80,7 +81,11 @@ knowledge.get('/history', async (req, res) => {
 // good cleaning. body: { transcript: [], categories: [] } -> { items: [{name, quantity, category?}], engine }.
 knowledge.post('/voice/clean', async (req, res) => {
   const { transcript, categories = [] } = req.body || {};
-  res.json(await cleanVoice(transcript, categories));
+  // The household's own product names let the cleaner recognise a phone's
+  // speech-recognition mishearing as the item it was meant to be, instead of
+  // adding a same-sounding Swedish word you can't buy (see grocery-vocab.js).
+  const vocabulary = await loadHouseholdVocabulary(HOUSEHOLD_ID);
+  res.json(await cleanVoice(transcript, categories, vocabulary));
 });
 
 // Recipe -> suggested items (approval flow happens in the app; nothing is added here).

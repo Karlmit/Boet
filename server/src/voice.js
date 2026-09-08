@@ -6,6 +6,7 @@
 // split when the model is unavailable.
 
 import { ollamaEnabled, ollamaGenerate, ollamaModel } from './ollama.js';
+import { EMPTY_VOCABULARY, correctionHints, isNonProduct, rescueNonProduct } from './grocery-vocab.js';
 
 // Grocery-friendly unit subset — keep in sync with ai/Quantity.kt UNITS.
 const UNITS = ['kg', 'g', 'hg', 'l', 'dl', 'paket'];
@@ -89,7 +90,17 @@ function mergeQuantity(existing, incoming) {
 
 // --- model path ------------------------------------------------------------
 
-function buildPrompt(raw, categoryNames = []) {
+function buildPrompt(raw, categoryNames = [], vocabulary = EMPTY_VOCABULARY) {
+  // Only words that sound like something this household actually buys, so the
+  // model has a concrete target for a mishearing without being handed a menu of
+  // unrelated items it might copy. See grocery-vocab.js.
+  const hints = correctionHints(raw, vocabulary);
+  const correctionLines = hints.length
+    ? [
+        'Ledtrådar: dessa ord i <transcript> är inte varor, men liknar varor hushållet brukar köpa. Rätta ordet till varan om det låter rimligt — men lägg ALDRIG till en vara härifrån vars ord inte finns i <transcript>:',
+        ...hints.map((h) => `- "${h.word}" liknar: ${h.candidates.join(', ')}`),
+      ]
+    : [];
   const categoryLines = categoryNames.length
     ? [
         '- Lägg till fältet "category" för varje vara.',
@@ -113,6 +124,9 @@ function buildPrompt(raw, categoryNames = []) {
     'Övriga regler:',
     '- Behåll bara riktiga inköpsvaror (mat, dryck, hushåll) som finns i <transcript>. Ta bort allt annat.',
     '- Rätta uppenbara taligenkänningsfel till rätt varunamn (ex: "tonjäst" -> "torrjäst").',
+    '- VARJE vara i svaret måste vara något man faktiskt kan KÖPA i en svensk mataffär. Verb, adjektiv som inte beskriver en vara, hälsningsfraser, personnamn, platser och utfyllnadsord är ALDRIG varor.',
+    '- Taligenkänning hör ofta en vara som ett vanligt svenskt ord som låter likadant — ett verb, ett namn eller ett utfyllnadsord. Om ett sådant ord i <transcript> inte går att köpa men liknar en vara i uttal, skriv varan istället (se "Ledtrådar" längst ned när sådana finns).',
+    '- Om ett ord varken går att köpa eller liknar någon vara — ta bort det helt, gissa inte.',
     '- Använd singular grundform med stor första bokstav (ex: "citroner" -> "Citron").',
     '- Behåll beskrivande ord som anger typ/variant av varan (ex: "fryst", "färsk", "ekologisk", "laktosfri", "hackad") som en del av varunamnet — ta INTE bort dem. Ex: "fryst broccoli" -> "Fryst broccoli", INTE "Broccoli".',
     '- Taligenkänning delar ofta upp svenska sammansatta ord med ett mellanslag (ex: "hushålls papper", "disk medel", "tvätt medel"). Om ett ord slutar på en fog (-s, -e) och inte är ett eget substantiv, slå ihop det med nästa ord till EN vara istället för att ta bort det. Ex: "hushålls papper" -> "Hushållspapper", INTE "Papper".',
@@ -123,6 +137,7 @@ function buildPrompt(raw, categoryNames = []) {
     '  Ex: "ett kilo fläsk" -> qty "1", unit "kg". "tio gram saffran" -> qty "10", unit "g". "två äpplen" -> qty "2", unit "".',
     '- Slå ihop dubbletter (summera bara rena antal, inte vikter/volymer).',
     ...categoryLines,
+    ...correctionLines,
     'Svara ENBART med ett JSON-objekt på formen {"items":[...]}, inget annat. Exemplet nedan visar bara JSON-formatet — det är påhittat och inte relaterat till <transcript>:',
     `{"items":[${exampleItem},{"name":"Saffran","qty":"10","unit":"g"},{"name":"Äpple","qty":"2","unit":""}]}`,
   ].join('\n');
@@ -197,9 +212,34 @@ function dedup(items) {
 
 // --- public API ------------------------------------------------------------
 
-// transcript: array of utterance strings (or a single string). Returns
+// Drop or repair anything that isn't a purchasable product. The LLM is told to
+// do this itself (see buildPrompt), but it is a 4B model working on a Swedish
+// mishearing, and the deterministic fallback below does no correction at all —
+// so this runs last, over both paths. It only ever touches names that are known
+// non-products (verbs, fillers, greetings), never a plausible item.
+function keepOnlyProducts(items, vocabulary) {
+  const kept = [];
+  for (const item of items) {
+    if (!isNonProduct(item.name)) {
+      kept.push(item);
+      continue;
+    }
+    const rescued = rescueNonProduct(item.name, vocabulary);
+    if (rescued) {
+      console.log(`[boet] voice: "${item.name}" is not a product — reading it as "${rescued}"`);
+      kept.push({ ...item, name: rescued });
+    } else {
+      console.log(`[boet] voice: dropped "${item.name}" — not something you can buy`);
+    }
+  }
+  return kept;
+}
+
+// transcript: array of utterance strings (or a single string). `vocabulary` is
+// what this household actually buys (grocery-vocab.js) — used to turn a misheard
+// word back into the product it came from. Returns
 // { items: [{name, quantity, category?}], engine }. engine names the source for diagnostics.
-export async function cleanVoice(transcript, categoryNames = []) {
+export async function cleanVoice(transcript, categoryNames = [], vocabulary = EMPTY_VOCABULARY) {
   const lines = (Array.isArray(transcript) ? transcript : [transcript])
     .map((s) => String(s ?? '').trim())
     .filter(Boolean);
@@ -211,15 +251,22 @@ export async function cleanVoice(transcript, categoryNames = []) {
   );
 
   if (ollamaEnabled()) {
-    const out = await ollamaGenerate(buildPrompt(raw, [...allowedCategories.values()]), { format: 'json' });
-    const parsed = out && parseModelItems(out);
-    if (parsed && parsed.length) {
-      const items = stripInventedQuantities(dedup(parsed), raw).map((item) => {
+    const out = await ollamaGenerate(buildPrompt(raw, [...allowedCategories.values()], vocabulary), { format: 'json' });
+    const parsed = out ? parseModelItems(out) : null;
+    // An EMPTY list is a valid answer, not a failure: the prompt explicitly asks
+    // for {"items":[]} when nothing purchasable was said. Treating it as failure
+    // fell through to the regex splitter below, which does no filtering at all —
+    // so the model correctly rejecting a mis-transcription ("Det där.") was
+    // exactly what put it on the list verbatim. Only a null (unparseable reply,
+    // or no reply at all) falls back.
+    if (parsed) {
+      const cleaned = keepOnlyProducts(stripInventedQuantities(dedup(parsed), raw), vocabulary);
+      const items = cleaned.map((item) => {
         const category = item.category ? allowedCategories.get(item.category.toLowerCase()) : null;
         return category ? { ...item, category } : { name: item.name, quantity: item.quantity };
       });
       return { items, engine: ollamaModel() };
     }
   }
-  return { items: dedup(lines.flatMap(fallbackItems)), engine: 'fallback' };
+  return { items: keepOnlyProducts(dedup(lines.flatMap(fallbackItems)), vocabulary), engine: 'fallback' };
 }

@@ -117,6 +117,24 @@ Content-Type: application/json
 Whatever your device records/encodes most cheaply is fine — a short clip is
 plenty, don't over-think fidelity.
 
+Both the transcription and the cleaning are biased towards **things this
+household actually buys** (purchase history + favourites, see
+`server/src/grocery-vocab.js`): the word list goes into Whisper's `prompt` as
+decoder context, and words in the transcript that sound like a known product are
+offered to the cleaning LLM as corrections. A name that comes out as a Swedish
+verb or filler word rather than a product (observed: "gurka" heard as "bruka")
+is finally either read back as the product it sounds like, or dropped — a voice
+add should only ever put something purchasable on the list.
+
+A clip that is too short or too quiet doesn't make Whisper return nothing — it
+makes it return a stock phrase from the subtitle tracks in its training data
+("Det där.", "Tack för att du tittade!", "Undertexter av …"). A transcript that
+is nothing but one of those is treated as a **failed transcription** (`503`,
+same as any other STT failure), so the device can ask for a retry rather than
+adding invented text. `WHISPER_VAD_FILTER=false` and `WHISPER_PROMPT=false`
+turn off the Silero voice-activity filter and the grocery decoder hint
+respectively, if either turns out to hurt on your hardware.
+
 Every clip is also saved to `RECORDINGS_DIR` (default `data/recordings`, see
 `server/src/recordings.js`) as a rolling archive of the newest
 `RECORDINGS_MAX` clips (default 10, oldest deleted automatically) — handy for

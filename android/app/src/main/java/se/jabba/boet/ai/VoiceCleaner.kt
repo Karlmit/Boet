@@ -13,6 +13,11 @@ data class VoiceItem(val name: String, val quantity: String? = null, val categor
 // ("två citroner" -> qty 2; "ett kilo fläsk" -> 1 kg), and drops anything that isn't
 // a real grocery.
 //
+// Only the server path (1, below) can tell a mis-heard word from a real one with
+// any confidence: it matches against what this household has actually bought
+// (server/src/grocery-vocab.js), which is how "bruka" gets read back as "Gurka".
+// On-device we can only ask the model to insist on purchasable output.
+//
 // Cleaning is tried in order: (1) the server's household-local LLM, so every phone
 // gets the same quality even without an on-device model (Klara's Samsung S24 has no
 // Gemini Nano); (2) the on-device LLM if present and the server is unreachable;
@@ -61,6 +66,9 @@ class VoiceCleaner(
         append("Övriga regler:\n")
         append("- Behåll bara riktiga inköpsvaror (mat, dryck, hushåll) som finns i <transcript>. Ta bort allt annat.\n")
         append("- Rätta uppenbara taligenkänningsfel till rätt varunamn (ex: \"tonjäst\" -> \"torrjäst\").\n")
+        append("- VARJE vara i svaret måste vara något man faktiskt kan KÖPA i en svensk mataffär. Verb, adjektiv som inte beskriver en vara, hälsningsfraser, personnamn, platser och utfyllnadsord är ALDRIG varor.\n")
+        append("- Taligenkänning hör ofta en vara som ett vanligt svenskt ord som låter likadant — ett verb, ett namn eller ett utfyllnadsord. Om ett sådant ord i <transcript> inte går att köpa men liknar en vara i uttal, skriv varan istället.\n")
+        append("- Om ett ord varken går att köpa eller liknar någon vara — ta bort det helt, gissa inte.\n")
         append("- Använd singular grundform med stor första bokstav (ex: \"citroner\" -> \"Citron\").\n")
         append("- Behåll beskrivande ord som anger typ/variant av varan (ex: \"fryst\", \"färsk\", \"ekologisk\", \"laktosfri\", \"hackad\") som en del av varunamnet — ta INTE bort dem. Ex: \"fryst broccoli\" -> \"Fryst broccoli\", INTE \"Broccoli\".\n")
         append("- Taligenkänning delar ofta upp svenska sammansatta ord med ett mellanslag (ex: \"hushålls papper\", \"disk medel\", \"tvätt medel\"). Om ett ord slutar på en fog (-s, -e) och inte är ett eget substantiv, slå ihop det med nästa ord till EN vara istället för att ta bort det. Ex: \"hushålls papper\" -> \"Hushållspapper\", INTE \"Papper\".\n")

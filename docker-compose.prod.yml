@@ -103,6 +103,15 @@ services:
       # endpoint then returns 503 instead of silently doing nothing).
       WHISPER_URL: ${WHISPER_URL:-http://faster-whisper:8000}
       WHISPER_MODEL: ${WHISPER_MODEL:-deepdml/faster-whisper-large-v3-turbo-ct2}
+      # Voice-add clips are one or two words with kitchen noise around them —
+      # exactly the input Whisper invents stock subtitle phrases for ("Det
+      # där.", "Tack för att du tittade!"). Silero VAD strips the non-speech
+      # first; the decoder hint (server/src/grocery-vocab.js) biases it towards
+      # real product names. Set either to "false" to disable without a rebuild
+      # if it hurts on your hardware — the hint in particular is context the
+      # model can parrot on a clip with no clear speech.
+      WHISPER_VAD_FILTER: ${WHISPER_VAD_FILTER:-true}
+      WHISPER_PROMPT: ${WHISPER_PROMPT:-true}
       # Rolling archive of the kitchen tablet's raw voice-add clips (see
       # server/src/recordings.js), for spot-checking STT quality — bind-mounted
       # straight to the appdata share (below) so the clips are easy to grab and

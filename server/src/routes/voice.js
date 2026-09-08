@@ -3,6 +3,7 @@ import { query } from '../db.js';
 import { HOUSEHOLD_ID } from '../seed.js';
 import { whisperEnabled, whisperTranscribe } from '../whisper.js';
 import { cleanVoice } from '../voice.js';
+import { loadHouseholdVocabulary, speechHint } from '../grocery-vocab.js';
 import { createItems } from './items.js';
 import { saveRecording } from '../recordings.js';
 
@@ -26,7 +27,12 @@ voice.post('/voice/add-from-audio', async (req, res) => {
   const audioBuffer = Buffer.from(audioBase64, 'base64');
   saveRecording(audioBuffer, contentType); // rolling last-10 archive, see recordings.js
 
-  const transcript = await whisperTranscribe(audioBuffer, contentType);
+  // Bias both the transcription and the cleaning towards things this household
+  // actually buys — a mumbled "gurka" otherwise comes back as an ordinary
+  // Swedish word that sounds like it but can't be bought (see grocery-vocab.js).
+  const vocabulary = await loadHouseholdVocabulary(HOUSEHOLD_ID);
+
+  const transcript = await whisperTranscribe(audioBuffer, contentType, { prompt: speechHint(vocabulary) });
   if (!transcript) return res.status(503).json({ error: 'transcription failed' });
 
   const { rows: listRows } = await query(
@@ -40,7 +46,7 @@ voice.post('/voice/add-from-audio', async (req, res) => {
   const { rows: cats } = await query(`SELECT id, name FROM categories WHERE list_id=$1`, [list.id]);
   const categoryIdByName = new Map(cats.map((c) => [c.name.toLowerCase(), c.id]));
 
-  const { items, engine } = await cleanVoice(transcript, cats.map((c) => c.name));
+  const { items, engine } = await cleanVoice(transcript, cats.map((c) => c.name), vocabulary);
   const incoming = items.map((it) => ({
     name: it.name,
     quantity: it.quantity,

@@ -364,6 +364,82 @@ collapsible Klara section, and the **background-settings live preview**. Still o
   landed in the shopping list with categories resolved and a push fan-out to
   both members. **Not yet committed, not tested against real human speech or a
   real ESP32/tablet.**
+  - FIXED 2026-09-07: voice adds could put words on the list that you can't
+    buy — a real add of "gurka" landed as **"Bruka"** (a Swedish verb). Whisper
+    mishears a grocery noun as an ordinary same-sounding Swedish word, and the
+    4B cleaner has no reason to doubt a word that looks like normal Swedish.
+    New `server/src/grocery-vocab.js` builds the household's own product
+    vocabulary (purchase history weighted by buy count + favourites, 60s
+    cached) and defends in three places: (1) `speechHint()` goes into Whisper's
+    OpenAI-compatible `prompt` field (= faster-whisper's `initial_prompt`) as
+    decoder context, so the mishearing largely stops happening — budgeted to
+    Whisper's ~224-token truncation, household names first, then the
+    `categorize.js` aisle lexicon **round-robin across categories** (an A-Z
+    sort spent the whole budget on the fruit aisle) with the English aliases
+    stripped so a Swedish clip isn't nudged into English; (2)
+    `correctionHints()` feeds the cleaning LLM only the household products that
+    sound like a word actually in *this* transcript — deliberately narrow, so
+    the model has nothing off-topic to copy, which would have re-opened the
+    hallucination hole the "never copy from the examples" guard closes (for the
+    same reason the new static prompt rules carry **no** concrete product
+    names); (3) `keepOnlyProducts()` in `voice.js` runs last over *both* the
+    LLM and the deterministic-fallback paths: a name that is a known Swedish
+    verb/filler/greeting (`NON_PRODUCT_WORDS`, nouns deliberately excluded, and
+    only ever matched as a whole single-word name so "Bakpulver"/"Fryst
+    broccoli" are untouched) is snapped to the nearest household product by
+    Damerau-Levenshtein (budget 1 for ≤4 chars, 2 above; ties broken by how
+    often the household buys it — which is what picks Gurka over Frukt) or
+    dropped when nothing is close. Snap candidates are the household's own
+    vocabulary only, never the generic lexicon, which is broad enough to turn
+    near-misses into confident nonsense. Both `/api/voice/add-from-audio` and
+    `/api/voice/clean` pass the vocabulary through; `CATEGORY_KEYWORDS` is now
+    exported from `categorize.js`. Android `VoiceCleaner.kt` mirrors the new
+    prompt rules for its on-device path (it has no vocabulary to match
+    against). Verified: 13/13 unit checks incl. "Bruka"→"Gurka",
+    "Tycker"→"Socker", "Kanske"/"Alltså" dropped, and a regression pass
+    confirming no lexicon term or real product name (Salsa, Stek, Kaviar,
+    Kombucha, Quorn…) is flagged or rewritten; the full deterministic-fallback
+    path end-to-end; `./gradlew assembleDebug` clean. **The LLM path's new
+    prompt is NOT verified against a real model** — no ollama reachable from
+    this LXC.
+  - FIXED 2026-09-08, and this was the **actual** bug: `cleanVoice()` gated the
+    model result on `if (parsed && parsed.length)`, so an **empty** item list —
+    which the prompt explicitly asks for when nothing purchasable was said —
+    was treated as a model failure and fell through to the deterministic regex
+    splitter, which does no filtering whatsoever and adds the raw transcript
+    verbatim. The model correctly rejecting junk was therefore precisely what
+    put the junk on the list, and it defeated every filter above it. Now only a
+    `null` (unparseable/absent reply) falls back; `parseModelItems()` already
+    distinguished the two. Verified against a mock ollama: empty
+    `{"items":[]}` and bare `[]` return no items and keep the model engine
+    name; an unparseable reply still falls back; normal replies, the
+    non-product rescue and the filler-phrase drop all unchanged (6/6).
+  - Same day, two more holes found by a real add of **"Jordnötter" that Whisper
+    returned as "Det där."**: (a) `isNonProduct()` bailed on any name
+    containing a space, so multi-word filler ("det där", "tack så mycket")
+    walked straight through — it now requires *every* word to be a non-product,
+    which still leaves "Fryst broccoli"/"Lite grädde" alone, and punctuation is
+    stripped via a module-local `vocabKey()` (`normalizeKey()` itself is left
+    alone since it also produces stored `learned_categories` keys). A
+    multi-word phrase is dropped, never snapped — that is Whisper inventing
+    text, not mangling a word, so there is nothing to recover. (b) "Det där."
+    is a **stock Whisper hallucination** (its training data is full of subtitle
+    tracks; a short/quiet clip yields "Det där.", "Tack för att du tittade!",
+    "Undertexter av …" rather than nothing). `whisper.js` now rejects a
+    transcript that is *nothing but* such a phrase
+    (`isLikelyHallucination()`, whole-transcript match so "Tack, och lite
+    gurka" survives) by returning null → the existing 503 path → the display
+    says it didn't catch that, instead of inventing an item. Also enables
+    Silero `vad_filter` and pins `temperature=0` (the temperature-fallback
+    rungs are what turn a hard clip into a confidently-decoded stock phrase).
+    Both the VAD filter and the decoder hint are env-gated
+    (`WHISPER_VAD_FILTER`, `WHISPER_PROMPT`) because **none of the Whisper-side
+    behaviour is verifiable from this LXC** — no reachable whisper/ollama — so
+    they need to be tunable on the box without a rebuild. **Caveat worth
+    watching: the decoder hint is context the model can parrot on a clip with
+    no clear speech, which could turn a silent clip into a random grocery
+    rather than a rejected one. Set `WHISPER_PROMPT=false` to A/B it if that
+    shows up.**
 - **NOT yet device-tested**: AI parse against the real household ollama, on-device
   OCR, and the new Discover screens (compiles/builds clean; no on-device run in
   this LXC — see repo CLAUDE.md's Android section). URL scrape is likewise not

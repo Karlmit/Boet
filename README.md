@@ -320,6 +320,10 @@ See [`server/README.md`](server/README.md) for the full API. Highlights:
   tidy items via the household's **own local LLM** (Ollama / `qwen3:4b-instruct`),
   so phones without an on-device model get the same quality — and no third-party
   cloud is involved. Degrades to a deterministic split if the model is offline.
+  Everything it returns has to be something you can actually **buy**: the
+  household's own purchase history is used to recognise a mis-heard word (a
+  mumbled "gurka" coming back as the verb "bruka") and read it back as the
+  product, or drop it — see `server/src/grocery-vocab.js`.
 - **Offline-friendly**: every create accepts a client-supplied id and is
   idempotent, so the app's outbox can safely replay queued operations.
 

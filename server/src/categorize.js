@@ -18,8 +18,10 @@ export const DEFAULT_CATEGORIES = [
 // Swedish supermarket aisle order (ICA/Coop/Hemköp/Willys friendly default).
 export const DEFAULT_CATEGORY_ORDER = DEFAULT_CATEGORIES;
 
-// keyword (substring, lowercased) -> category name
-const KEYWORDS = {
+// keyword (substring, lowercased) -> category name. Exported because it doubles
+// as a "what a grocery sounds like" word list for voice cleaning — see
+// grocery-vocab.js.
+export const CATEGORY_KEYWORDS = {
   'Frukt & grönt': [
     'banan', 'äpple', 'apple', 'päron', 'apelsin', 'orange', 'citron', 'lime',
     'tomat', 'gurka', 'sallad', 'sallat', 'lök', 'vitlök', 'morot', 'morötter',
@@ -94,7 +96,7 @@ export function normalizeKey(name) {
 export function guessCategory(name) {
   const key = normalizeKey(name);
   if (!key) return 'Övrigt';
-  for (const [category, words] of Object.entries(KEYWORDS)) {
+  for (const [category, words] of Object.entries(CATEGORY_KEYWORDS)) {
     for (const w of words) {
       if (key.includes(w)) return category;
     }
