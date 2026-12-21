@@ -1,6 +1,9 @@
 package se.jabba.boet.ui
 
+import android.app.Activity
 import android.widget.Toast
+import androidx.core.view.WindowCompat
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -337,6 +340,13 @@ fun BoetNavHost(
         // first grocery list (Matkasse is auto-created for every household).
         val backStackEntry by nav.currentBackStackEntryAsState()
         val route = backStackEntry?.destination?.route
+        // The app stays light regardless of the phone theme, except in Shopping Mode.
+        val view = LocalView.current
+        val darkSurface = route?.startsWith("shopping/") == true
+        LaunchedEffect(view, darkSurface) {
+            val window = (context as? Activity)?.window ?: return@LaunchedEffect
+            WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !darkSurface
+        }
         val peekListId = (activeLists.firstOrNull { it.id == selectedListId && it.kind == "grocery" }
             ?: activeLists.firstOrNull { it.kind == "grocery" })?.id
         if (peekListId != null) {

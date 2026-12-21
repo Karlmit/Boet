@@ -6,13 +6,13 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
-import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
-import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
-import androidx.compose.foundation.lazy.staggeredgrid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.platform.LocalFocusManager
@@ -56,12 +56,17 @@ private data class RecipeGroup(val id: String?, val name: String, val recipes: L
     val key get() = id ?: " uncategorized"
 }
 
-// Recipes hub: the household's recipes grouped into cards by one of two axes —
-// Type of food or Country (mode toggle in the filter menu, default Type) — one
-// card per category value, alphabetical, recipes within a card alphabetical.
-// Reached from the drawer; shopping stays the home screen, so this hosts the
-// SAME drawer (hamburger, not a back arrow) as the shopping list, so switching
-// between lists/recipes/discover never requires backing all the way out first.
+private data class RecipeCell(val recipe: RecipeEntity, val group: RecipeGroup)
+
+// Both columns get a heading on a shared row so the photos stay aligned.
+private fun List<RecipeCell>.headingAt(index: Int): String? {
+    val left = index - index % 2
+    val group = this[left].group
+    val right = getOrNull(left + 1)
+    if (right != null && right.group.key != group.key) return this[index].group.name
+    return if (index == left && (left == 0 || this[left - 1].group.key != group.key)) group.name else null
+}
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun RecipesScreen(
@@ -266,11 +271,11 @@ internal fun RecipesScreen(
             }
         } else if (search != null) {
             key(query) {
-                LazyVerticalStaggeredGrid(
-                    columns = StaggeredGridCells.Fixed(2),
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(2),
                     modifier = Modifier.fillMaxSize().padding(padding).imePadding(),
                     contentPadding = PaddingValues(16.dp),
-                    verticalItemSpacing = 12.dp,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     items(results, key = { it.id }) { recipe ->
@@ -279,25 +284,35 @@ internal fun RecipesScreen(
                 }
             }
         } else key(filterMode, selectedKey) {
-            LazyVerticalStaggeredGrid(
-                columns = StaggeredGridCells.Fixed(2),
+            val cells = remember(visibleGroups) {
+                visibleGroups.flatMap { group -> group.recipes.map { RecipeCell(it, group) } }
+            }
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(2),
                 modifier = Modifier.fillMaxSize().padding(padding),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 96.dp),
-                verticalItemSpacing = 8.dp,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                // A category with a single recipe only spans one column, so the
-                // next category's card can begin beside it in column two instead
-                // of always dropping to a fresh full-width row.
-                itemsIndexed(
-                    visibleGroups,
-                    key = { _, g -> g.key },
-                    span = { _, g -> if (g.recipes.size <= 1 && selected == null) StaggeredGridItemSpan.SingleLane else StaggeredGridItemSpan.FullLine },
-                ) { _, group ->
-                    RecipeGroupCard(
-                        group = group, serverUrl = repo.serverUrl(), onOpenRecipe = onOpenRecipe,
-                        onClear = if (selected == null) null else ({ selectedKey = null }),
-                    )
+                if (selected != null) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            SectionTitle(selected.name, Modifier.weight(1f))
+                            IconButton(onClick = { selectedKey = null }) {
+                                Icon(Icons.Default.Close, stringResource(R.string.recipes_filter_all), tint = MossDeep)
+                            }
+                        }
+                    }
+                }
+                itemsIndexed(cells, key = { _, cell -> cell.recipe.id }) { index, cell ->
+                    val heading = if (selected == null) cells.headingAt(index) else null
+                    val rowHasHeading = selected == null && cells.headingAt(index - index % 2) != null
+                    Column {
+                        if (rowHasHeading) {
+                            SectionTitle(heading.orEmpty(), Modifier.padding(bottom = 6.dp))
+                        }
+                        RecipeCard(cell.recipe, repo.serverUrl(), onClick = { onOpenRecipe(cell.recipe.id) })
+                    }
                 }
             }
         }
@@ -319,50 +334,11 @@ private fun CategoryOption(name: String, count: Int, selected: Boolean, onClick:
 }
 
 @Composable
-private fun RecipeGroupCard(group: RecipeGroup, serverUrl: String, onOpenRecipe: (String) -> Unit, onClear: (() -> Unit)?) {
-    Column(Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                group.name, style = BoetType.title, color = MossDeep, fontWeight = FontWeight.Bold,
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).padding(start = 4.dp, bottom = 6.dp),
-            )
-            if (onClear != null) {
-                IconButton(onClick = onClear) {
-                    Icon(Icons.Default.Close, stringResource(R.string.recipes_filter_all), tint = MossDeep)
-                }
-            }
-        }
-        // A lone recipe skips the 2-up row entirely — no spacer-filled half
-        // wasting width, since the card itself is already single-column
-        // width when the group has just one item (see the grid's span rule).
-        if (group.recipes.size == 1) {
-            RecipeCard(
-                recipe = group.recipes[0],
-                serverUrl = serverUrl,
-                onClick = { onOpenRecipe(group.recipes[0].id) },
-                modifier = Modifier.fillMaxWidth(),
-            )
-        } else {
-            val rows = group.recipes.chunked(2)
-            rows.forEachIndexed { idx, pair ->
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth().padding(bottom = if (idx == rows.lastIndex) 0.dp else 8.dp),
-                ) {
-                    pair.forEach { recipe ->
-                        RecipeCard(
-                            recipe = recipe,
-                            serverUrl = serverUrl,
-                            onClick = { onOpenRecipe(recipe.id) },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    if (pair.size == 1) Spacer(Modifier.weight(1f))
-                }
-            }
-        }
-    }
+private fun SectionTitle(name: String, modifier: Modifier) {
+    Text(
+        name, style = BoetType.title, color = MossDeep, fontWeight = FontWeight.Bold,
+        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = modifier,
+    )
 }
 
 @Composable
@@ -406,7 +382,7 @@ private fun RecipeCard(recipe: RecipeEntity, serverUrl: String, onClick: () -> U
             Text(
                 recipe.name.ifBlank { stringResource(R.string.recipes_title) },
                 style = BoetType.title, color = Charcoal,
-                maxLines = 2, overflow = TextOverflow.Ellipsis,
+                minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 6.dp),
             )
         }

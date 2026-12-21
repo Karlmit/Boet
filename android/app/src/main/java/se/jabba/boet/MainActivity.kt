@@ -62,7 +62,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableEdgeToEdge(statusBarStyle = androidx.activity.SystemBarStyle.light(
+            android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT,
+        ))
         val app = application as BoetApp
         pendingSharedText = extractSharedText(intent)
 
