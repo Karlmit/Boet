@@ -269,4 +269,8 @@
     <string name="timer_tip_lamb_name">Lammkotlett</string>
     <string name="timer_tip_lamb_time">2–3 min per sida</string>
     <string name="timer_tip_lamb_note">Låt vila några minuter före servering.</string>
+    <string name="list_empty_title">Vad behöver vi?</string>
+    <string name="list_empty_hint">Skriv en vara nedan eller välj en favorit.</string>
+    <string name="list_finished_title">Allt är avbockat!</string>
+    <string name="list_show_completed">Visa %1$d klara</string>
 </resources>

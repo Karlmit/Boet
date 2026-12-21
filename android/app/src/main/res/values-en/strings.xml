@@ -260,4 +260,8 @@
     <string name="timer_tip_lamb_name">Lamb chop</string>
     <string name="timer_tip_lamb_time">2–3 min per side</string>
     <string name="timer_tip_lamb_note">Let it rest a few minutes before serving.</string>
+    <string name="list_empty_title">What do we need?</string>
+    <string name="list_empty_hint">Add an item below or pick a favorite.</string>
+    <string name="list_finished_title">All checked off!</string>
+    <string name="list_show_completed">Show completed (%1$d)</string>
 </resources>

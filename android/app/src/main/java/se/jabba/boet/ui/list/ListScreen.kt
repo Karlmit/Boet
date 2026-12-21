@@ -3,6 +3,11 @@ package se.jabba.boet.ui.list
 import android.Manifest
 import se.jabba.boet.ui.QuickTab
 import se.jabba.boet.ui.QuickTabs
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.Image
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -100,7 +105,7 @@ internal fun ListScreen(
     val favorites by vm.favorites.collectAsState()
     val favoriteKeys by vm.favoriteKeys.collectAsState()
     var menuOpen by remember { mutableStateOf(false) }
-    var completedExpanded by remember { mutableStateOf(false) }
+    var completedExpanded by remember(listId) { mutableStateOf(false) }
     // Manual drag-to-reorder is off by default; toggled from the ⋮ menu.
     var reorderMode by remember { mutableStateOf(false) }
     // Per-category collapse state; absent = expanded (default).
@@ -207,15 +212,18 @@ internal fun ListScreen(
                         if (!synced) delay(5000)
                         showSync = !synced
                     }
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(state.list?.name ?: "…", style = BoetType.title, color = Charcoal)
-                            presenceText?.let { Text(it, style = BoetType.body, color = MossDeep) }
+                    val title = state.list?.name?.takeUnless { it.equals("Matkasse", ignoreCase = true) }
+                    if (title != null || presenceText != null || showSync) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                title?.let { Text(it, style = BoetType.title, color = Charcoal) }
+                                presenceText?.let { Text(it, style = BoetType.body, color = MossDeep) }
+                            }
+                            if (showSync) SyncChip(conn, pending, onClick = { repo.realtime.reconnectNow() })
                         }
-                        if (showSync) SyncChip(conn, pending, onClick = { repo.realtime.reconnectNow() })
                     }
                 }
             }
@@ -237,7 +245,12 @@ internal fun ListScreen(
             // keyboard), which brings the mic button back.
             .pointerInput(Unit) { detectTapGestures(onTap = { focusManager.clearFocus() }) },
       ) {
-        LazyColumn(
+        if (state.completed.isEmpty()) {
+            LaunchedEffect(listId) { completedExpanded = false }
+        }
+        if (state.list != null && state.remaining == 0 && (!completedExpanded || state.completed.isEmpty())) {
+            EmptyListContent(state.completed.size, onShowCompleted = { completedExpanded = true })
+        } else LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
         ) {
@@ -680,6 +693,49 @@ internal fun CompactItemRow(
             Spacer(Modifier.width(6.dp))
         }
         if (dragHandle != null) dragHandle() else Spacer(Modifier.width(8.dp))
+    }
+}
+
+@Composable
+private fun EmptyListContent(completed: Int, onShowCompleted: () -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 28.dp, vertical = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Image(
+            painter = painterResource(R.drawable.grocery_bag),
+            contentDescription = null,
+            modifier = Modifier.width(184.dp),
+        )
+        Spacer(Modifier.height(16.dp))
+        Text(
+            stringResource(if (completed > 0) R.string.list_finished_title else R.string.list_empty_title),
+            style = BoetType.headline,
+            color = Charcoal,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(10.dp))
+        if (completed > 0) {
+            FilledTonalButton(
+                onClick = onShowCompleted,
+                colors = ButtonDefaults.filledTonalButtonColors(containerColor = Leaf, contentColor = Charcoal),
+            ) {
+                Text(stringResource(R.string.list_show_completed, completed))
+                Spacer(Modifier.width(4.dp))
+                Icon(Icons.Default.KeyboardArrowRight, contentDescription = null, modifier = Modifier.size(18.dp))
+            }
+        } else {
+            Text(
+                stringResource(R.string.list_empty_hint),
+                style = BoetType.body,
+                color = CharcoalMuted,
+                textAlign = TextAlign.Center,
+            )
+        }
+        Spacer(Modifier.height(32.dp))
     }
 }
 
