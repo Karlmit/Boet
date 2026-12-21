@@ -44,11 +44,11 @@ import se.jabba.boet.update.UpdatePrompt
 import se.jabba.boet.util.InstagramUrl
 import kotlinx.coroutines.launch
 
-// Routes where the floating Matkasse pill is NOT shown: the list itself (home),
-// onboarding, and Shopping Mode — everywhere else the household's grocery list
+// Hide the floating Matkasse pill on the three tab screens,
+// onboarding, and the timer — everywhere else the household's grocery list
 // is one tap away (and one swipe back), even from deep screens like a recipe.
 private fun showMatkassePill(route: String?): Boolean =
-    route != null && route != "onboarding" && route != "home" && route != "timer" && !route.startsWith("shopping/")
+    route != null && route != "onboarding" && route != "home" && route != "recipes" && route != "timer" && !route.startsWith("shopping/")
 
 @Composable
 fun BoetNavHost(
@@ -117,6 +117,18 @@ fun BoetNavHost(
     val onOpenTimerFromDrawer: () -> Unit = { nav.navigate("timer") { launchSingleTop = true } }
     val onOpenSettingsFromDrawer: () -> Unit = { nav.navigate("settings") }
 
+    val selectTab: (QuickTab) -> Unit = { tab ->
+        val destination = when (tab) {
+            QuickTab.List -> "home"
+            QuickTab.Recipes -> "recipes"
+            QuickTab.Shop -> selectedListId?.let { "shopping/$it" } ?: "home"
+        }
+        nav.navigate(destination) {
+            popUpTo("home")
+            launchSingleTop = true
+        }
+    }
+
     val start = if (settings.identity == null) "onboarding" else "home"
 
     // True while a recipe's keep-awake (lightbulb) toggle is on — the user is
@@ -147,10 +159,9 @@ fun BoetNavHost(
                         listId = listId,
                         identity = settings.identity,
                         language = settings.language,
-                        serverUrl = settings.serverUrl,
                         onOpenLists = onManageListsFromDrawer,
                         onOpenSettings = onOpenSettingsFromDrawer,
-                        onOpenShopping = { nav.navigate("shopping/$listId") },
+                        onSelectTab = selectTab,
                         onOpenCategories = { nav.navigate("categories/$listId") },
                         onOpenListSettings = { nav.navigate("listsettings/$listId") },
                         onOpenRecipes = onOpenRecipesFromDrawer,
@@ -176,6 +187,7 @@ fun BoetNavHost(
 
             composable("recipes") {
                 RecipesScreen(
+                    onSelectTab = selectTab,
                     repo = repo,
                     lists = activeLists,
                     currentListId = selectedListId,
@@ -295,6 +307,7 @@ fun BoetNavHost(
             composable("shopping/{listId}") { entry ->
                 val id = entry.arguments?.getString("listId") ?: return@composable
                 ShoppingScreen(
+                    onSelectTab = selectTab,
                     repo = repo,
                     listId = id,
                     serverUrl = settings.serverUrl,

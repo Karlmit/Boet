@@ -4,6 +4,8 @@ import android.app.Activity
 import android.content.Context
 import android.os.PowerManager
 import android.view.WindowManager
+import se.jabba.boet.ui.QuickTab
+import se.jabba.boet.ui.QuickTabs
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -52,7 +54,8 @@ import se.jabba.boet.ui.theme.*
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ShoppingScreen(
+internal fun ShoppingScreen(
+    onSelectTab: (QuickTab) -> Unit,
     repo: Repository,
     listId: String,
     serverUrl: String,
@@ -163,35 +166,38 @@ fun ShoppingScreen(
         Scaffold(
             containerColor = Color.Transparent,
             topBar = {
-                TopAppBar(
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = NightBase, titleContentColor = WarmWhite),
-                    navigationIcon = {
-                        IconButton(onClick = onBack) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, tint = WarmWhite)
-                        }
-                    },
-                    title = {
-                        Column {
-                            Text(state.list?.name ?: "", style = BoetType.title, color = WarmWhite)
-                            Text(stringResource(R.string.items_left, state.remaining), style = BoetType.body, color = Sage)
-                        }
-                    },
-                    actions = {
-                        FilterChip(
-                            selected = hideCompleted,
-                            onClick = {
-                                hideCompleted = !hideCompleted
-                                scope.launch { prefs.setShoppingHideCompleted(hideCompleted) }
-                            },
-                            label = { Text(stringResource(R.string.hide_completed), color = WarmWhite) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MossDeep,
-                                containerColor = NightSurface,
-                            ),
-                        )
-                        Spacer(Modifier.width(8.dp))
-                    },
-                )
+                Column {
+                    TopAppBar(
+                        colors = TopAppBarDefaults.topAppBarColors(containerColor = NightBase, titleContentColor = WarmWhite),
+                        navigationIcon = {
+                            IconButton(onClick = onBack) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, tint = WarmWhite)
+                            }
+                        },
+                        title = {
+                            Column {
+                                Text(state.list?.name ?: "", style = BoetType.title, color = WarmWhite)
+                                Text(stringResource(R.string.items_left, state.remaining), style = BoetType.body, color = Sage)
+                            }
+                        },
+                        actions = {
+                            FilterChip(
+                                selected = hideCompleted,
+                                onClick = {
+                                    hideCompleted = !hideCompleted
+                                    scope.launch { prefs.setShoppingHideCompleted(hideCompleted) }
+                                },
+                                label = { Text(stringResource(R.string.hide_completed), color = WarmWhite) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MossDeep,
+                                    containerColor = NightSurface,
+                                ),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                        },
+                    )
+                    QuickTabs(QuickTab.Shop, onSelectTab)
+                }
             },
         ) { padding ->
             Column(Modifier.fillMaxSize().padding(padding)) {

@@ -126,6 +126,8 @@
     <string name="add_item_hint">Lägg till vara…</string>
     <string name="add">Lägg till</string>
     <string name="add_with_voice">Lägg till med röst</string>
+    <string name="quick_list">Inköpslista</string>
+    <string name="search_empty">Inga matchande recept</string>
     <string name="shopping_mode">Handla</string>
     <string name="sort_with_ai">Sortera med AI</string>
     <string name="auto_sort_done">AI sorterade %1$d varor</string>

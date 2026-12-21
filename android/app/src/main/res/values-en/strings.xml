@@ -123,6 +123,8 @@
     <string name="add_item_hint">Add item…</string>
     <string name="add">Add</string>
     <string name="add_with_voice">Add with voice</string>
+    <string name="quick_list">Shopping list</string>
+    <string name="search_empty">No matching recipes</string>
     <string name="shopping_mode">Shop</string>
     <string name="sort_with_ai">Sort with AI</string>
     <string name="auto_sort_done">AI sorted %1$d items</string>

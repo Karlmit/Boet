@@ -1,5 +1,7 @@
 package se.jabba.boet.ui.recipes
 
+import se.jabba.boet.ui.QuickTab
+import se.jabba.boet.ui.QuickTabs
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -11,6 +13,11 @@ import androidx.compose.foundation.lazy.staggeredgrid.itemsIndexed
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.activity.compose.BackHandler
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ErrorOutline
@@ -49,7 +56,8 @@ private data class RecipeGroup(val id: String?, val name: String, val recipes: L
 // between lists/recipes/discover never requires backing all the way out first.
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun RecipesScreen(
+internal fun RecipesScreen(
+    onSelectTab: (QuickTab) -> Unit,
     repo: Repository,
     lists: List<ListEntity>,
     currentListId: String?,
@@ -75,7 +83,7 @@ fun RecipesScreen(
     var filterMode by rememberSaveable { mutableStateOf("type") }
     var selectedCategoryId by remember { mutableStateOf<String?>(null) }
     val drawerState = rememberDrawerState(DrawerValue.Closed)
-    val gridState = rememberLazyStaggeredGridState()
+
 
     val activeOptions = if (filterMode == "type") typeOptions else countryOptions
     val uncategorizedLabel = stringResource(R.string.recipes_uncategorized)
@@ -85,9 +93,16 @@ fun RecipesScreen(
     // hiding everything in the new mode.
     LaunchedEffect(filterMode) { selectedCategoryId = null }
 
-    val visibleRecipes = remember(recipes, selectedCategoryId, filterMode) {
-        if (selectedCategoryId == null) recipes
-        else recipes.filter { (if (filterMode == "type") it.typeCategoryId else it.countryCategoryId) == selectedCategoryId }
+    var search by rememberSaveable { mutableStateOf<String?>(null) }
+    val query = search.orEmpty().trim()
+    val gridState = key(query) { rememberLazyStaggeredGridState() }
+    BackHandler(enabled = search != null && !drawerState.isOpen) { search = null }
+    val visibleRecipes = remember(recipes, selectedCategoryId, filterMode, query) {
+        recipes.filter { recipe ->
+            val category = if (filterMode == "type") recipe.typeCategoryId else recipe.countryCategoryId
+            (selectedCategoryId == null || category == selectedCategoryId) &&
+                recipe.name.contains(query, ignoreCase = true)
+        }
     }
     val groups = remember(visibleRecipes, activeOptions, filterMode, uncategorizedLabel) {
         val byId = activeOptions.associateBy { it.id }
@@ -121,64 +136,82 @@ fun RecipesScreen(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = WarmWhite),
-                navigationIcon = {
-                    IconButton(onClick = { scope.launch { drawerState.open() } }) {
-                        Icon(Icons.Default.Menu, contentDescription = stringResource(R.string.lists_title), tint = Charcoal)
-                    }
-                },
-                title = { Text(stringResource(R.string.recipes_title), style = BoetType.headline) },
-                actions = {
-                    Box {
-                        IconButton(onClick = { filterMenuOpen = true }) {
-                            Icon(
-                                Icons.Default.FilterList,
-                                contentDescription = stringResource(R.string.recipes_filter_category),
-                                tint = if (selectedCategoryId != null) MossDeep else Charcoal,
-                            )
+            Column {
+                TopAppBar(
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = WarmWhite),
+                    navigationIcon = {
+                        IconButton(onClick = { scope.launch { drawerState.open() } }) {
+                            Icon(Icons.Default.Menu, contentDescription = stringResource(R.string.lists_title), tint = Charcoal)
                         }
-                        DropdownMenu(
-                            expanded = filterMenuOpen,
-                            onDismissRequest = { filterMenuOpen = false },
-                            containerColor = WarmWhite,
-                        ) {
-                            // Mode toggle — switching axis stays open so the user can
-                            // immediately pick a specific value in the new mode.
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.recipe_type), color = if (filterMode == "type") MossDeep else Charcoal) },
-                                trailingIcon = { if (filterMode == "type") Icon(Icons.Default.Check, contentDescription = null, tint = Moss) },
-                                onClick = { filterMode = "type" },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.recipe_country), color = if (filterMode == "country") MossDeep else Charcoal) },
-                                trailingIcon = { if (filterMode == "country") Icon(Icons.Default.Check, contentDescription = null, tint = Moss) },
-                                onClick = { filterMode = "country" },
-                            )
-                            HorizontalDivider(color = Stone)
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.recipes_filter_all), color = Charcoal) },
-                                trailingIcon = {
-                                    if (selectedCategoryId == null) Icon(Icons.Default.Check, contentDescription = null, tint = Moss)
-                                },
-                                onClick = { selectedCategoryId = null; filterMenuOpen = false },
-                            )
-                            if (activeOptions.isNotEmpty()) {
+                    },
+                    title = { Text(stringResource(R.string.recipes_title), style = BoetType.headline) },
+                    actions = {
+                        IconButton(onClick = { search = if (search == null) "" else null }) {
+                            if (search == null) Icon(Icons.Default.Search, stringResource(R.string.recipe_discover_search_btn))
+                            else Icon(Icons.Default.Close, stringResource(R.string.close))
+                        }
+                        Box {
+                            IconButton(onClick = { filterMenuOpen = true }) {
+                                Icon(
+                                    Icons.Default.FilterList,
+                                    contentDescription = stringResource(R.string.recipes_filter_category),
+                                    tint = if (selectedCategoryId != null) MossDeep else Charcoal,
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = filterMenuOpen,
+                                onDismissRequest = { filterMenuOpen = false },
+                                containerColor = WarmWhite,
+                            ) {
+                                // Mode toggle — switching axis stays open so the user can
+                                // immediately pick a specific value in the new mode.
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.recipe_type), color = if (filterMode == "type") MossDeep else Charcoal) },
+                                    trailingIcon = { if (filterMode == "type") Icon(Icons.Default.Check, contentDescription = null, tint = Moss) },
+                                    onClick = { filterMode = "type" },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.recipe_country), color = if (filterMode == "country") MossDeep else Charcoal) },
+                                    trailingIcon = { if (filterMode == "country") Icon(Icons.Default.Check, contentDescription = null, tint = Moss) },
+                                    onClick = { filterMode = "country" },
+                                )
                                 HorizontalDivider(color = Stone)
-                                activeOptions.sortedBy { it.name.lowercase() }.forEach { cat ->
-                                    DropdownMenuItem(
-                                        text = { Text(cat.name, color = Charcoal) },
-                                        trailingIcon = {
-                                            if (selectedCategoryId == cat.id) Icon(Icons.Default.Check, contentDescription = null, tint = Moss)
-                                        },
-                                        onClick = { selectedCategoryId = cat.id; filterMenuOpen = false },
-                                    )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.recipes_filter_all), color = Charcoal) },
+                                    trailingIcon = {
+                                        if (selectedCategoryId == null) Icon(Icons.Default.Check, contentDescription = null, tint = Moss)
+                                    },
+                                    onClick = { selectedCategoryId = null; filterMenuOpen = false },
+                                )
+                                if (activeOptions.isNotEmpty()) {
+                                    HorizontalDivider(color = Stone)
+                                    activeOptions.sortedBy { it.name.lowercase() }.forEach { cat ->
+                                        DropdownMenuItem(
+                                            text = { Text(cat.name, color = Charcoal) },
+                                            trailingIcon = {
+                                                if (selectedCategoryId == cat.id) Icon(Icons.Default.Check, contentDescription = null, tint = Moss)
+                                            },
+                                            onClick = { selectedCategoryId = cat.id; filterMenuOpen = false },
+                                        )
+                                    }
                                 }
                             }
                         }
-                    }
-                },
-            )
+                    },
+                )
+                QuickTabs(QuickTab.Recipes, onSelectTab)
+                search?.let { value ->
+                    val focus = remember { FocusRequester() }
+                    OutlinedTextField(
+                        value = value,
+                        onValueChange = { search = it },
+                        singleLine = true,
+                        label = { Text(stringResource(R.string.recipe_discover_search_hint)) },
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).focusRequester(focus),
+                    )
+                    LaunchedEffect(Unit) { focus.requestFocus() }
+                }
+            }
         },
         floatingActionButton = {
             Box {
@@ -215,7 +248,11 @@ fun RecipesScreen(
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    stringResource(if (selectedCategoryId != null) R.string.recipes_filter_empty else R.string.recipes_empty),
+                    stringResource(when {
+                        query.isNotEmpty() -> R.string.search_empty
+                        selectedCategoryId != null -> R.string.recipes_filter_empty
+                        else -> R.string.recipes_empty
+                    }),
                     style = BoetType.body, color = CharcoalMuted,
                 )
             }

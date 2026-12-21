@@ -1,6 +1,8 @@
 package se.jabba.boet.ui.list
 
 import android.Manifest
+import se.jabba.boet.ui.QuickTab
+import se.jabba.boet.ui.QuickTabs
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -36,7 +38,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -44,7 +45,6 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.zIndex
@@ -53,7 +53,6 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import coil.compose.AsyncImage
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -69,15 +68,14 @@ import se.jabba.boet.ui.voice.VoiceSessionSheet
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ListScreen(
+internal fun ListScreen(
     repo: Repository,
     listId: String,
     identity: String?,
     language: String,
-    serverUrl: String,
     onOpenLists: () -> Unit,
     onOpenSettings: () -> Unit,
-    onOpenShopping: () -> Unit,
+    onSelectTab: (QuickTab) -> Unit,
     onOpenCategories: () -> Unit,
     onOpenListSettings: () -> Unit,
     onOpenRecipes: () -> Unit,
@@ -202,18 +200,23 @@ fun ListScreen(
                     val presenceText = shoppingPartner?.let {
                         stringResource(R.string.presence_shopping, it.name ?: "")
                     }
-                    ListHeaderBand(
-                        listName = state.list?.name ?: "…",
-                        presence = presenceText,
-                        bgImageUrl = state.list?.bgImageUrl,
-                        serverUrl = serverUrl,
-                        blur = state.list?.bgBlur ?: 0,
-                        overlay = state.list?.bgOverlay ?: 0,
-                        conn = conn,
-                        pending = pending,
-                        onSyncClick = { repo.realtime.reconnectNow() },
-                        onShopping = onOpenShopping,
-                    )
+                    QuickTabs(QuickTab.List, onSelectTab)
+                    val synced = conn == ConnState.CONNECTED && pending == 0
+                    var showSync by remember { mutableStateOf(false) }
+                    LaunchedEffect(synced) {
+                        if (!synced) delay(5000)
+                        showSync = !synced
+                    }
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(state.list?.name ?: "…", style = BoetType.title, color = Charcoal)
+                            presenceText?.let { Text(it, style = BoetType.body, color = MossDeep) }
+                        }
+                        if (showSync) SyncChip(conn, pending, onClick = { repo.realtime.reconnectNow() })
+                    }
                 }
             }
         },
@@ -496,100 +499,6 @@ private fun SwipeToDeleteRow(onDelete: () -> Unit, content: @Composable () -> Un
                         },
                     ),
             ) { content() }
-        }
-    }
-}
-
-// Header band at the top of the list. Shows the per-list background image (blur +
-// dark overlay) with the list name + presence overlaid; falls back to a Leaf fill.
-@Composable
-private fun ListHeaderBand(
-    listName: String,
-    presence: String?,
-    bgImageUrl: String?,
-    serverUrl: String,
-    blur: Int,
-    overlay: Int,
-    conn: ConnState,
-    pending: Int,
-    onSyncClick: () -> Unit,
-    onShopping: () -> Unit,
-) {
-    val hasImage = bgImageUrl != null
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp)
-            .height(96.dp)
-            .clip(RoundedCornerShape(22.dp))
-            .background(if (hasImage) Charcoal else Leaf),
-    ) {
-        if (hasImage) {
-            AsyncImage(
-                model = serverUrl.trimEnd('/') + bgImageUrl,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.matchParentSize().blur((blur / 100f * 16f).dp),
-            )
-            Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.2f + overlay / 100f * 0.5f)))
-        }
-        // Top-right stack: the Shopping entry point, with the sync pill above it — but
-        // the pill only surfaces once we've been out of sync for >5s. We're almost
-        // always synced, so showing "Synkad" all the time is just noise.
-        val synced = conn == ConnState.CONNECTED && pending == 0
-        var showSync by remember { mutableStateOf(false) }
-        LaunchedEffect(synced) {
-            if (synced) showSync = false
-            else { delay(5000); showSync = true }   // effect cancels if we resync first
-        }
-        Column(
-            Modifier.align(Alignment.TopEnd).padding(10.dp),
-            horizontalAlignment = Alignment.End,
-        ) {
-            AnimatedVisibility(visible = showSync) {
-                Column(horizontalAlignment = Alignment.End) {
-                    SyncChip(conn, pending, onClick = onSyncClick)
-                    Spacer(Modifier.height(8.dp))
-                }
-            }
-            BannerShoppingButton(onClick = onShopping)
-        }
-        // Title raised toward the top so the presence line sits beneath it.
-        Column(Modifier.align(Alignment.CenterStart).padding(start = 18.dp, end = 16.dp)) {
-            Text(listName, style = BoetType.headline, color = if (hasImage) WarmWhite else Charcoal)
-            if (presence != null) {
-                Text(presence, style = BoetType.body, color = if (hasImage) Stone else MossDeep)
-            }
-        }
-    }
-}
-
-// Compact "Handla" pill that lives in the top banner under the sync chip. Scales
-// down on press (emilkowalski) so the entry into Shopping Mode feels responsive.
-@Composable
-private fun BannerShoppingButton(onClick: () -> Unit) {
-    val haptic = LocalHapticFeedback.current
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) 0.94f else 1f, spring(stiffness = Spring.StiffnessHigh), label = "pressShop")
-    Surface(
-        color = MossDeep,
-        shape = RoundedCornerShape(999.dp),
-        shadowElevation = 2.dp,
-        modifier = Modifier
-            .graphicsLayer { scaleX = scale; scaleY = scale }
-            .clickable(interactionSource = interaction, indication = null) {
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                onClick()
-            },
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
-        ) {
-            Icon(Icons.Default.ShoppingCart, contentDescription = null, tint = WarmWhite, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(6.dp))
-            Text(stringResource(R.string.shopping_mode), style = BoetType.title, color = WarmWhite)
         }
     }
 }
