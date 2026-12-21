@@ -10,6 +10,7 @@
     <string name="lists_title">Listor</string>
     <string name="manage_lists">Hantera listor</string>
     <string name="recipes_title">Recept</string>
+    <string name="recipe_browse_categories">Kategorier</string>
     <string name="recipes_empty">Inga recept än. Lägg till ditt första recept med +.</string>
     <string name="recipes_filter_category">Filtrera efter kategori</string>
     <string name="recipes_filter_all">Alla</string>

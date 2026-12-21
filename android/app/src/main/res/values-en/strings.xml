@@ -8,6 +8,7 @@
     <string name="lists_title">Lists</string>
     <string name="manage_lists">Manage lists</string>
     <string name="recipes_title">Recipes</string>
+    <string name="recipe_browse_categories">Categories</string>
     <string name="recipes_empty">No recipes yet. Add your first recipe with +.</string>
     <string name="recipes_filter_category">Filter by category</string>
     <string name="recipes_filter_all">All</string>
