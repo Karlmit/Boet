@@ -124,7 +124,7 @@ fun BoetNavHost(
             QuickTab.Shop -> selectedListId?.let { "shopping/$it" } ?: "home"
         }
         nav.navigate(destination) {
-            popUpTo("home")
+            if (tab != QuickTab.Shop) popUpTo("home")
             launchSingleTop = true
         }
     }
@@ -307,7 +307,6 @@ fun BoetNavHost(
             composable("shopping/{listId}") { entry ->
                 val id = entry.arguments?.getString("listId") ?: return@composable
                 ShoppingScreen(
-                    onSelectTab = selectTab,
                     repo = repo,
                     listId = id,
                     serverUrl = settings.serverUrl,

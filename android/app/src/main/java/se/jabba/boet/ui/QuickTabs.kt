@@ -12,18 +12,17 @@ internal enum class QuickTab(val label: Int) {
 
 @Composable
 internal fun QuickTabs(active: QuickTab, onSelect: (QuickTab) -> Unit) {
-    val dark = active == QuickTab.Shop
     TabRow(
         selectedTabIndex = active.ordinal,
-        containerColor = if (dark) NightBase else WarmWhite,
-        contentColor = if (dark) Sage else MossDeep,
+        containerColor = WarmWhite,
+        contentColor = MossDeep,
     ) {
         QuickTab.values().forEach { tab ->
             Tab(
                 selected = tab == active,
                 onClick = { if (tab != active) onSelect(tab) },
                 text = { Text(stringResource(tab.label)) },
-                unselectedContentColor = if (dark) WarmWhite else CharcoalMuted,
+                unselectedContentColor = CharcoalMuted,
             )
         }
     }
