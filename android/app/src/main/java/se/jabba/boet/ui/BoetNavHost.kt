@@ -5,6 +5,9 @@ import android.widget.Toast
 import androidx.core.view.WindowCompat
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -307,7 +310,23 @@ fun BoetNavHost(
                 )
             }
 
-            composable("shopping/{listId}") { entry ->
+            composable(
+                "shopping/{listId}",
+                enterTransition = {
+                    fadeIn(tween(110)) + scaleIn(
+                        initialScale = 0.92f,
+                        transformOrigin = TransformOrigin(0.84f, 0.15f),
+                        animationSpec = tween(235, easing = LinearOutSlowInEasing),
+                    )
+                },
+                popExitTransition = {
+                    fadeOut(tween(150)) + scaleOut(
+                        targetScale = 0.94f,
+                        transformOrigin = TransformOrigin(0.84f, 0.15f),
+                        animationSpec = tween(170),
+                    )
+                },
+            ) { entry ->
                 val id = entry.arguments?.getString("listId") ?: return@composable
                 ShoppingScreen(
                     repo = repo,

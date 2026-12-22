@@ -30,7 +30,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.foundation.shape.RoundedCornerShape
+import se.jabba.boet.ui.list.ListUiState
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import androidx.lifecycle.Lifecycle
@@ -50,6 +54,27 @@ import se.jabba.boet.ui.list.QuantityBadge
 import se.jabba.boet.ui.list.ListViewModel
 import se.jabba.boet.ui.theme.*
 
+// Keep newly checked rows in their original slots until their feedback finishes.
+// This is presentation only. Room and the other shopper see the change immediately.
+internal fun ListUiState.holdChecked(ids: Set<String>): ListUiState {
+    if (ids.isEmpty()) return this
+    val held = completed.count { it.id in ids }
+    if (held == 0) return this
+    val ordered = shoppingSections.map { section ->
+        section.copy(items = section.items.sortedWith(
+            compareBy({ it.checked && it.id !in ids }, { it.position })
+        ))
+    }
+    return copy(
+        shoppingSections = ordered,
+        sections = ordered.map { section ->
+            section.copy(items = section.items.filter { !it.checked || it.id in ids })
+        },
+        completed = completed.filterNot { it.id in ids },
+        remaining = remaining + held,
+    )
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ShoppingScreen(
@@ -64,7 +89,25 @@ fun ShoppingScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val vm: ListViewModel = viewModel(key = "list-$listId", factory = ListViewModel.factory(repo, listId))
-    val state by vm.state.collectAsState()
+    val live by vm.state.collectAsState()
+    val holds = remember(listId) { mutableStateMapOf<String, Job>() }
+    val heldIds = holds.keys.toSet()
+    val state = remember(live, heldIds) { live.holdChecked(heldIds) }
+
+    fun showFeedback(item: ItemEntity) {
+        holds.remove(item.id)?.cancel()
+        if (!item.checked) {
+            holds[item.id] = scope.launch {
+                delay(480)
+                holds.remove(item.id)
+            }
+        }
+    }
+
+    fun toggle(item: ItemEntity) {
+        showFeedback(item)
+        vm.toggle(item)
+    }
     // "Dölj klara" — remembers the user's last choice (persisted in Prefs) so the
     // list opens the way they last viewed it.
     var hideCompleted by remember { mutableStateOf(initialHideCompleted) }
@@ -207,7 +250,10 @@ fun ShoppingScreen(
                 if (autoCompleteThreshold > 0 && state.remaining in 1..autoCompleteThreshold) {
                     AutoCompleteButton(
                         remaining = state.remaining,
-                        onComplete = { vm.completeRemaining() },
+                        onComplete = {
+                            live.sections.forEach { section -> section.items.forEach(::showFeedback) }
+                            vm.completeRemaining()
+                        },
                     )
                 }
                 LazyColumn(
@@ -224,8 +270,12 @@ fun ShoppingScreen(
                             CategoryHeader(section.name, color = Sage, modifier = Modifier.padding(top = 12.dp))
                         }
                         items(section.items, key = { it.id }) { item ->
-                            ShoppingItemRow(item = item, onToggle = { vm.toggle(item) })
-                            Spacer(Modifier.height(4.dp))
+                            Column(Modifier.animateItem(
+                                fadeInSpec = null, placementSpec = tween(180), fadeOutSpec = tween(100),
+                            )) {
+                                ShoppingItemRow(item = item, onToggle = { toggle(item) })
+                                Spacer(Modifier.height(4.dp))
+                            }
                         }
                     }
 
@@ -242,7 +292,7 @@ fun ShoppingScreen(
                         }
                         if (completedExpanded) {
                             items(state.completed.take(10), key = { it.id }) { item ->
-                                ShoppingItemRow(item = item, onToggle = { vm.toggle(item) })
+                                ShoppingItemRow(item = item, onToggle = { toggle(item) })
                                 Spacer(Modifier.height(4.dp))
                             }
                         }
@@ -264,10 +314,17 @@ private fun ShoppingItemRow(item: ItemEntity, onToggle: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed) 0.97f else 1f, spring(stiffness = Spring.StiffnessMedium), label = "rowPress")
-    val dim by animateFloatAsState(if (item.checked) 0.45f else 1f, tween(200), label = "rowDim")
+    val progress by animateFloatAsState(
+        if (item.checked) 1f else 0f, tween(if (item.checked) 420 else 140, easing = androidx.compose.animation.core.LinearEasing), label = "checkProgress",
+    )
+    val strike = (progress * 1.65f).coerceAtMost(1f)
+    val dim = 1f - 0.55f * ((progress - 0.65f) / 0.35f).coerceIn(0f, 1f)
+    val glow = 4f * progress * (1f - progress)
+    var layout by remember(item.name) { mutableStateOf<TextLayoutResult?>(null) }
 
     Surface(
-        color = Color.Transparent,
+        color = Sage.copy(alpha = 0.24f * glow),
+        shape = RoundedCornerShape(14.dp),
         modifier = Modifier
             .fillMaxWidth()
             .graphicsLayer { scaleX = scale; scaleY = scale; alpha = dim }
@@ -287,7 +344,21 @@ private fun ShoppingItemRow(item: ItemEntity, onToggle: () -> Unit) {
                     item.name,
                     style = BoetType.shopping,
                     color = if (item.checked) Stone else WarmWhite,
-                    textDecoration = if (item.checked) TextDecoration.LineThrough else null,
+                    onTextLayout = { layout = it },
+                    modifier = Modifier.drawWithContent {
+                        drawContent()
+                        val text = layout ?: return@drawWithContent
+                        if (strike > 0f) {
+                            for (line in 0 until text.lineCount) {
+                                val fraction = (strike * text.lineCount - line).coerceIn(0f, 1f)
+                                if (fraction == 0f) break
+                                val left = text.getLineLeft(line)
+                                val y = (text.getLineTop(line) + text.getLineBottom(line)) / 2
+                                val end = left + (text.getLineRight(line) - left) * fraction
+                                drawLine(Stone, Offset(left, y), Offset(end, y), 2.dp.toPx())
+                            }
+                        }
+                    },
                 )
                 if (!item.note.isNullOrBlank()) {
                     Text(item.note, style = BoetType.body, color = Stone)
